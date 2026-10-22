@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ReactFlow, {
   Background,
   BackgroundVariant,
@@ -203,6 +203,18 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
     return out;
   }, [doc.chain, flow.nodes]);
 
+  /**
+   * Sizes reactflow measured for each node, captured from the `dimensions`
+   * changes it emits. `createNodeInternals` rebuilds its records from the
+   * objects we hand it and drops any size it had measured itself, flipping
+   * the node wrapper to `visibility: hidden` until the ResizeObserver cycle
+   * completes — a window during which the mouseup of an in-flight click
+   * retargets to the pane, which deselects. Stamping the last measured size
+   * back onto every derived node keeps the wrapper visible through syncs, so
+   * a click always lands on the node it started on.
+   */
+  const dimsRef = useRef(new Map<string, { width: number; height: number }>());
+
   const derivedNodes = useMemo<Node[]>(() => {
     const eventNodes: Node[] = flow.nodes.map((n) => {
       if (n.staged) {
@@ -255,7 +267,20 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
       };
     });
 
-    return [...groupNodes, ...eventNodes];
+    const out = [...groupNodes, ...eventNodes];
+
+    for (const id of [...dimsRef.current.keys()]) {
+      if (!out.some((n) => n.id === id)) dimsRef.current.delete(id);
+    }
+    for (const node of out) {
+      const dims = dimsRef.current.get(node.id);
+      if (dims) {
+        node.width = dims.width;
+        node.height = dims.height;
+      }
+    }
+
+    return out;
   }, [
     flow.nodes,
     branchRows,
@@ -297,10 +322,14 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
     (changes: NodeChange[]) => {
       onNodesChangeInternal(changes);
       for (const c of changes) {
-        if (c.type === 'select' && c.selected) selectEvent(c.id);
+        if (c.type === 'dimensions' && c.dimensions) dimsRef.current.set(c.id, c.dimensions);
+        if (c.type === 'select') {
+          if (c.selected) selectEvent(c.id);
+          else if (c.id === selectedEventId) selectEvent(null);
+        }
       }
     },
-    [onNodesChangeInternal, selectEvent],
+    [onNodesChangeInternal, selectEvent, selectedEventId],
   );
 
   /**

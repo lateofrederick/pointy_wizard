@@ -598,6 +598,32 @@ Node ids (3:2) open in Figma via ?node-id=3-2
       offers "Add to { Extract }" → source gains { Extract, Transform } →
       save+reload keeps it → Transform then reads as grouped. 371 green,
       gate clean.
+[x] Follow-up — "is the expression editor done? how do I get it": it WAS
+      done (todo:193), but the documented path — click a node, click the
+      attribute value — was a coin-flip in a real browser, because LEFT
+      CLICK OFTEN DIDN'T SELECT THE NODE AT ALL. Root cause, found by
+      instrumenting mousedown/mouseup targets in chromium: selecting
+      rebuilds derivedNodes, and the sync pushes fresh objects into
+      reactflow; its createNodeInternals rebuilds records from OUR objects
+      and drops the width/height it had measured itself, so every node
+      wrapper flips to visibility:hidden until the ResizeObserver cycle
+      re-measures (~1 frame, longer under load). An instant click's
+      mouseup lands in that window, retargets to the pane (elementsFromPoint
+      shows the wrapper gone from the stack), and the pane click then
+      DESELECTS — selection applied on mousedown was dead before mouseup.
+      Human clicks usually won the race; playwright's (and impatient
+      clicks') never did. Fix: stamp the last measured size back —
+      dimsRef captures the `dimensions` changes reactflow emits through
+      onNodesChange, and every derived node carries width/height (public
+      Node fields), so initialized stays true and the wrapper never hides
+      through a sync. Stale ids are pruned as groups renumber. Same pass
+      fixes a second desync: reactflow deselects on Escape but we only
+      honored select:true, so the card unhighlighted while the inspector
+      kept the event — select:false now clears when it matches. Verified
+      live in chromium, 14/14: instant click selects → ATTRIBUTES → value
+      → editor (RESOLVES TO, grammar card, Save gating, commit) → save +
+      reload keeps it; Escape returns to DIRECTIVES; pane click
+      deselects. 371 green, gate clean.
 
 
 == UNDESIGNED — needs design before planning ==                              §11
