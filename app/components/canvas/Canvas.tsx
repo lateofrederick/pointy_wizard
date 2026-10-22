@@ -17,9 +17,10 @@ import ReactFlow, {
 import 'reactflow/dist/style.css';
 
 import type { PointyDocumentStore } from '../../hooks/usePointyDocument';
+import type { Chain } from '../../types/pointy';
 import type { WireOperator } from '../../lib/pointy';
-import { hasSuccessor, ungroupStatus } from '../../lib/pointy/edit';
-import { nodes as chainNodes } from '../../lib/pointy/walk';
+import { hasSuccessor, ungroupStatus, moveIntoGroupRefusal, groupHandle } from '../../lib/pointy/edit';
+import { nodes as chainNodes, events as chainEvents } from '../../lib/pointy/walk';
 import type { Point } from '../../lib/pointy/geometry';
 import { EventNode, type EventNodeData } from './EventNode';
 import { BranchNode, type BranchNodeData } from './BranchNode';
@@ -72,6 +73,7 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
     remove,
     wrap,
     ungroup,
+    addToGroup,
     toBranch,
     addBranch,
     duplicate,
@@ -403,6 +405,44 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
       setMenu(null);
     };
 
+    /**
+     * A second member: one item per existing group, named by its members
+     * ("Add to { A, B }") — or a single greyed item saying why no group can
+     * take this event, rather than offering a row that would no-op.
+     * Absent entirely once the event is in a group (that's the Ungroup
+     * slot) or when there is no group to add to.
+     */
+    const groups = chainNodes(doc.chain).filter(
+      (n): n is Chain & { kind: 'group' } => n.kind === 'group',
+    );
+    const moveRefusal =
+      groups.length > 0 && !grouped.inGroup ? moveIntoGroupRefusal(doc, id) : null;
+    const addToItems: MenuItem[] =
+      groups.length === 0 || grouped.inGroup
+        ? []
+        : moveRefusal
+          ? [
+              {
+                id: 'add-to',
+                label: 'Add to group',
+                glyph: '{ }',
+                disabledReason: moveRefusal,
+              },
+            ]
+          : groups.map((g, i) => {
+              const names = chainEvents(g).map((r) => r.name);
+              const via = groupHandle(doc.chain!, g);
+              return {
+                id: `add-to-${i}`,
+                label: `Add to { ${names.slice(0, 2).join(', ')}${names.length > 2 ? ', …' : ''} }`,
+                glyph: '{ }',
+                disabledReason: via ? undefined : 'That group has no member to act through.',
+                onSelect: close((nodeId) => {
+                  if (via) addToGroup(nodeId, via);
+                }),
+              };
+            });
+
     return [
       {
         id: 'define',
@@ -441,6 +481,7 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
               : undefined,
             onSelect: close(wrap),
           },
+      ...addToItems,
       {
         id: 'retry',
         label: ref?.retry ? 'Retry set — adjust in the inspector' : 'Add retry (×2)',
@@ -469,11 +510,12 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
   }, [
     menu,
     inParallel,
-    doc.chain,
+    doc,
     flow.nodes,
     remove,
     wrap,
     ungroup,
+    addToGroup,
     toBranch,
     duplicate,
     addDefinition,

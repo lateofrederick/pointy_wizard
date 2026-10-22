@@ -6,7 +6,7 @@ import type {
   Expr,
   PointyDocument,
 } from '../../types/pointy';
-import { entries, events, exits, mapEvents } from './walk';
+import { entries, events, exits, mapEvents, nodes } from './walk';
 
 /**
  * Chain surgery — the authoring operations.
@@ -792,6 +792,109 @@ export function ungroup(doc: PointyDocument, eventId: string): StructuralResult 
 }
 
 /**
+ * Move an event into `{ }` — how a group grows past one member.
+ *
+ * `viaMemberId` identifies the target the way ungroup identifies its group:
+ * through an event that lives inside it. Groups are structural and carry no
+ * id of their own, and the menu already speaks member names ("Add to
+ * { A, B }").
+ *
+ * The move is a splice, not a copy: the event leaves its old position and
+ * its neighbours join up — the same collapse rules removeEvent uses — then
+ * the wires re-derive from the new chain, so the moved event starts with
+ * the group's fan-in and ends with its fan-out. A branch head moves WHOLE,
+ * paths attached, because delete already refuses to separate them. What
+ * comes out parses back: a group member is a sequence (`{ A -> B, C }`),
+ * so anything extractable is insertable.
+ */
+export function addToGroup(
+  doc: PointyDocument,
+  eventId: string,
+  viaMemberId: string,
+): StructuralResult {
+  if (!doc.chain) return { doc, refused: 'Nothing to add to.' };
+
+  const target = findOwningGroup(doc.chain, viaMemberId);
+  if (!target) return { doc, refused: 'That group is gone.' };
+
+  const owner = findOwningGroup(doc.chain, eventId);
+  if (owner === target) return { doc, refused: 'Already in that group.' };
+
+  const refusal = moveIntoGroupRefusal(doc, eventId);
+  if (refusal) return { doc, refused: refusal };
+
+  // What moves: the event leaf — or the whole branch when the event IS the
+  // head (branches are units; a head without its paths is not a thing).
+  const moving = nodes(doc.chain).find(
+    (n) =>
+      (n.kind === 'event' && n.ref.id === eventId) ||
+      (n.kind === 'branch' && n.on.id === eventId),
+  );
+  if (!moving) return { doc, refused: 'That event is not in the chain.' };
+
+  // A branch can contain the very group it is being added to (wrap an event
+  // inside a branch, then try to add the head). Extracting the branch would
+  // take the group with it, so the insert would land on a subtree that no
+  // longer exists. Refuse rather than lose the group.
+  if (subtreeHasEvent(moving, viaMemberId)) {
+    return { doc, refused: 'That group is inside the event you are moving.' };
+  }
+
+  const rest = pruneSubtree(doc.chain, (n) => n === moving);
+  if (!rest) return { doc, refused: 'The move would leave nothing behind.' };
+
+  // Re-find in the pruned tree: pruning rebuilds the nodes on its path, so
+  // the target's identity from the original chain may no longer be the one
+  // sitting in `rest`. The handle still resolves it — the guard above
+  // guarantees the group survived the prune.
+  const target2 = findOwningGroup(rest, viaMemberId);
+  if (!target2) return { doc, refused: 'That group is gone.' };
+
+  const chain = replaceSubtree(rest, (n) => n === target2, {
+    ...target2,
+    members: [...target2.members, moving],
+  });
+  return { doc: { ...doc, chain }, focusId: eventId };
+}
+
+/**
+ * Why this event cannot move into ANY group — the event-side facts, shared
+ * by addToGroup (which enforces them) and the menu (which greys the item
+ * and prints this exact sentence).
+ */
+export function moveIntoGroupRefusal(doc: PointyDocument, eventId: string): string | null {
+  if (doc.staged.some((s) => s.id === eventId)) {
+    return 'Staged events have no place in the chain yet — wire it in first.';
+  }
+  if (!doc.chain) return 'Nothing to add to.';
+  if (isInsideParallel(doc.chain, eventId)) {
+    return 'A || member is half of a pair — the wire is the pair. Break the pair before moving it.';
+  }
+  if (findOwningGroup(doc.chain, eventId)) {
+    return 'It is already inside a group — ungroup it first.';
+  }
+  return null;
+}
+
+/**
+ * An event id whose nearest enclosing group is exactly this one — the handle
+ * addToGroup takes. A direct member leaf always qualifies; source-authored
+ * composite members (`{ A -> B, C }`) are searched event by event.
+ */
+export function groupHandle(
+  chain: Chain,
+  group: Chain & { kind: 'group' },
+): string | undefined {
+  for (const member of group.members) {
+    if (member.kind === 'event') return member.ref.id;
+    for (const r of events(member)) {
+      if (findOwningGroup(chain, r.id) === group) return r.id;
+    }
+  }
+  return undefined;
+}
+
+/**
  * Why this group cannot be unwrapped, or null when it can. Shared by ungroup
  * (which checks again, because a model op should not trust its caller) and
  * by the canvas, which greys the menu item and shows the same sentence.
@@ -913,6 +1016,48 @@ function replaceSubtree(
         return { ...p, body };
       });
       return changed ? { ...chain, paths } : chain;
+    }
+  }
+}
+
+/**
+ * The inverse shaping of replaceSubtree: delete the subtree for which
+ * `match` holds and splice its neighbours together. The collapse rules are
+ * removeEvent's, deliberately — moving an event out must leave exactly the
+ * structure deleting it would, only without the absence (an empty group
+ * goes, a lone parallel pair collapses to its member, a group of one stays
+ * a group, a branch that loses all its paths falls back to its head event).
+ */
+function pruneSubtree(chain: Chain, match: (node: Chain) => boolean): Chain | null {
+  if (match(chain)) return null;
+  switch (chain.kind) {
+    case 'event':
+      return chain;
+    case 'seq':
+    case 'pipe': {
+      const left = pruneSubtree(chain.left, match);
+      const right = pruneSubtree(chain.right, match);
+      if (left && right) return { ...chain, left, right };
+      return left ?? right;
+    }
+    case 'parallel':
+    case 'group': {
+      const members = chain.members
+        .map((m) => pruneSubtree(m, match))
+        .filter((m): m is Chain => m !== null);
+      if (members.length === 0) return null;
+      if (members.length === 1 && chain.kind === 'parallel') return members[0];
+      return { ...chain, members };
+    }
+    case 'branch': {
+      const paths = chain.paths
+        .map((p) => {
+          const body = pruneSubtree(p.body, match);
+          return body ? { ...p, body } : null;
+        })
+        .filter((p): p is NonNullable<typeof p> => p !== null);
+      if (paths.length === 0) return { kind: 'event', ref: chain.on };
+      return { ...chain, paths };
     }
   }
 }

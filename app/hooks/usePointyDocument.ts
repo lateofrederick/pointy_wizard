@@ -33,6 +33,7 @@ import {
   updateStaged,
   wrapInGroup,
   ungroup,
+  addToGroup,
   setParallel,
   isParallelJoin,
 } from '../lib/pointy';
@@ -284,6 +285,13 @@ export function usePointyDocument(initial: PointyDocument) {
     [applyStructural],
   );
 
+  /** "Add to { A }" — a second member joins an existing group. */
+  const addMember = useCallback(
+    (eventId: string, viaMemberId: string) =>
+      applyStructural((d) => addToGroup(d, eventId, viaMemberId)),
+    [applyStructural],
+  );
+
   const toBranch = useCallback(
     (eventId: string) => applyStructural((d) => convertToBranch(d, eventId)),
     [applyStructural],
@@ -425,6 +433,7 @@ export function usePointyDocument(initial: PointyDocument) {
     changeRetry,
     wrap,
     ungroup: ungroupEvent,
+    addToGroup: addMember,
     toBranch,
     addBranch,
     duplicate,

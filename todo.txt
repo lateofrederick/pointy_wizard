@@ -568,6 +568,36 @@ Node ids (3:2) open in Figma via ?node-id=3-2
       swaps to Ungroup → source restored; right-click offers the same;
       save+reload keeps the group, and it still ungroups after the
       reload. 356 green, gate clean.
+[x] Follow-up — "how do I wrap two events in a group": you couldn't.
+      Wrap only ever makes a single-member { }, and multi-member groups
+      only arrived from source. The chosen gesture (user picked it): an
+      "Add to { A }" item on the menu of an event that is NOT in a group —
+      one item per existing group, named by its first members (capped at
+      two, "…" beyond), or a single greyed item with the event-side reason
+      (staged / half a || pair / already grouped) rather than a row that
+      would no-op. Absent entirely when no group exists or the event is
+      grouped (that's Ungroup's slot). The op, addToGroup(doc, eventId,
+      viaMemberId), follows ungroup's identity rule: groups have no id, so
+      the handle is an event that lives in the target (groupHandle picks a
+      direct member leaf, or searches composite source-authored members).
+      The move is a SPLICE, not a copy — pruneSubtree removes the event
+      (branch heads move whole with their paths; collapse rules are
+      removeEvent's, so a lone || pair collapses and an empty group goes)
+      and the member is pushed onto the group, so wires re-derive as
+      fan-in/fan-out around the group. Two real bugs caught by tests
+      before shipping: (1) pruning rebuilds nodes on its path, so the
+      target's identity from the original tree was gone at insert time —
+      the member silently vanished; fixed by re-finding the group in the
+      pruned tree by its handle. (2) a branch can CONTAIN the group it is
+      being added to (wrap an event inside a branch, then add the head) —
+      extracting would take the group with it, so that case refuses
+      explicitly. Emit→parse→emit asserted unchanged both for plain
+      members and the branch-in-braces form (a group member is a
+      sequence, so anything extractable is insertable). Verified live:
+      no Add-to row with no group → wrap Extract → Transform's menu
+      offers "Add to { Extract }" → source gains { Extract, Transform } →
+      save+reload keeps it → Transform then reads as grouped. 371 green,
+      gate clean.
 
 
 == UNDESIGNED — needs design before planning ==                              §11
