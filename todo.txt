@@ -545,6 +545,29 @@ Node ids (3:2) open in Figma via ?node-id=3-2
       reset to auto-layout on every reload — changing id minting would
       ripple through layout/selection/reactflow keys and belongs with the
       language-round-trip design. 345 green, gate clean.
+[x] "I should be able to remove a group after adding it" — after wrapping,
+      the menu's own slot was a dead end: it still said "Wrap in group", and
+      pressing it only flashed the refusal "Already in a group." The slot
+      now TOGGLES: in a group it reads "Ungroup" (same ⌘G hint, same { }
+      glyph) and dissolves the wrapper, keeping the event. The model op,
+      ungroup() in edit.ts, is the inverse of wrapInGroup and only unwraps
+      a PURE WRAPPER — one member, no attributes, the exact shape "Wrap in
+      group" creates, so the two round-trip (test: wrap screen03, ungroup,
+      chain deep-equals the original and emit is identical). A source-
+      authored { A, B }[timeout=60] refuses with the reason, shown in the
+      menu's blocked-item callout: attributes would be dropped silently,
+      and a multi-member group IS the concurrency boundary — unwrapping it
+      would rewrite the program (delete its events; the frame goes with
+      the last one). ungroupStatus() feeds the menu the same sentences the
+      op enforces. The dashed frame stays a drawing — deliberately inert
+      (not draggable, not selectable; right-click falls to the pane), so
+      ungroup lives on the MEMBER's menu only; a frame menu was built,
+      then removed after a real-browser probe proved it unreachable
+      (reactflow passes events through non-selectable wrappers). Verified
+      live with playwright: ⋮-wrap → source gains { Extract } → menu
+      swaps to Ungroup → source restored; right-click offers the same;
+      save+reload keeps the group, and it still ungroups after the
+      reload. 356 green, gate clean.
 
 
 == UNDESIGNED — needs design before planning ==                              §11

@@ -7,11 +7,14 @@ import {
   convertToBranch,
   duplicateEvent,
   stageEvent,
+  ungroup,
+  ungroupStatus,
   wrapInGroup,
 } from '../edit';
 import { emit } from '../emit';
 import { events } from '../walk';
 import { emptyDocument } from '../../../types/pointy';
+import type { Chain, EventRef } from '../../../types/pointy';
 import { screen03 } from './fixtures';
 
 /**
@@ -24,6 +27,7 @@ import { screen03 } from './fixtures';
  */
 
 const at = (x = 0, y = 0) => ({ x, y });
+const e = (r: EventRef): Chain => ({ kind: 'event', ref: r });
 
 describe('starting from an empty document', () => {
   it('puts the first event straight into the chain, not into staging', () => {
@@ -100,6 +104,132 @@ describe('wrapInGroup', () => {
     };
     const { refused } = wrapInGroup(doc, a.id);
     expect(refused).toMatch(/cannot be a process/);
+  });
+});
+
+describe('ungroup — the inverse of wrap', () => {
+  it('round-trips: wrap an event, ungroup it, the document is back', () => {
+    const target = events(screen03.chain).find((e) => e.name === 'ClassifyIntent')!;
+    const wrapped = wrapInGroup(screen03, target.id);
+    expect(wrapped.refused).toBeUndefined();
+    expect(emit(wrapped.doc)).toContain('{ hub::ClassifyIntent');
+
+    const { doc, refused, focusId } = ungroup(wrapped.doc, target.id);
+    expect(refused).toBeUndefined();
+    expect(doc.chain).toEqual(screen03.chain);
+    expect(emit(doc)).toBe(emit(screen03));
+    expect(focusId).toBe(target.id);
+  });
+
+  it('keeps the neighbours when the group sat mid-chain', () => {
+    const a = blankEvent('A');
+    const b = blankEvent('B');
+    const c = blankEvent('C');
+    const doc = {
+      ...emptyDocument(),
+      chain: {
+        kind: 'seq' as const,
+        left: e(a),
+        right: {
+          kind: 'seq' as const,
+          left: { kind: 'group' as const, members: [e(b)], attributes: [] },
+          right: e(c),
+        },
+      },
+    };
+
+    const next = ungroup(doc, b.id);
+    expect(next.refused).toBeUndefined();
+    expect(next.doc.chain).toEqual({
+      kind: 'seq',
+      left: e(a),
+      right: { kind: 'seq', left: e(b), right: e(c) },
+    });
+  });
+
+  it('dissolves a group that is the whole chain', () => {
+    const a = blankEvent('A');
+    const doc = {
+      ...emptyDocument(),
+      chain: { kind: 'group' as const, members: [e(a)], attributes: [] },
+    };
+
+    const next = ungroup(doc, a.id);
+    expect(next.refused).toBeUndefined();
+    expect(next.doc.chain).toEqual(e(a));
+  });
+
+  it('takes the innermost group when groups nest', () => {
+    const a = blankEvent('A');
+    const doc = {
+      ...emptyDocument(),
+      chain: {
+        kind: 'group' as const,
+        members: [{ kind: 'group' as const, members: [e(a)], attributes: [] }],
+        attributes: [],
+      },
+    };
+
+    const next = ungroup(doc, a.id);
+    expect(next.refused).toBeUndefined();
+    expect(next.doc.chain).toEqual({
+      kind: 'group',
+      members: [e(a)],
+      attributes: [],
+    });
+  });
+
+  it('refuses a group that carries attributes — unwrapping would drop them', () => {
+    // screen03 wraps GPT4Transform in { }[timeout=60].
+    const target = events(screen03.chain).find((e) => e.name === 'GPT4Transform')!;
+    const { refused, doc } = ungroup(screen03, target.id);
+    expect(refused).toMatch(/attributes/);
+    expect(doc).toBe(screen03);
+  });
+
+  it('refuses a multi-member group — it is the concurrency boundary', () => {
+    const a = blankEvent('A');
+    const b = blankEvent('B');
+    const doc = {
+      ...emptyDocument(),
+      chain: {
+        kind: 'group' as const,
+        members: [e(a), e(b)],
+        attributes: [],
+      },
+    };
+
+    const { refused } = ungroup(doc, a.id);
+    expect(refused).toMatch(/2 members/);
+  });
+
+  it('refuses an event that is not in a group', () => {
+    const target = events(screen03.chain).find((e) => e.name === 'ClassifyIntent')!;
+    expect(ungroup(screen03, target.id).refused).toMatch(/not in a group/);
+  });
+
+  it('refuses on an empty document', () => {
+    expect(ungroup(emptyDocument(), 'x').refused).toBe('Nothing to ungroup.');
+  });
+
+  describe('ungroupStatus — what the menu greys out', () => {
+    it('is not in a group for a bare event', () => {
+      const target = events(screen03.chain).find((e) => e.name === 'ClassifyIntent')!;
+      expect(ungroupStatus(screen03.chain, target.id)).toEqual({ inGroup: false });
+    });
+
+    it('is open for a wrapped event', () => {
+      const target = events(screen03.chain).find((e) => e.name === 'ClassifyIntent')!;
+      const wrapped = wrapInGroup(screen03, target.id).doc;
+      expect(ungroupStatus(wrapped.chain, target.id)).toEqual({ inGroup: true, refusal: null });
+    });
+
+    it('carries the refusal for a group that cannot dissolve', () => {
+      const target = events(screen03.chain).find((e) => e.name === 'GPT4Transform')!;
+      const status = ungroupStatus(screen03.chain, target.id);
+      expect(status.inGroup).toBe(true);
+      if (status.inGroup) expect(status.refusal).toMatch(/attributes/);
+    });
   });
 });
 

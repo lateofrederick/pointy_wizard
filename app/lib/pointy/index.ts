@@ -33,6 +33,8 @@ export {
   blankEvent,
   uniqueBlankEvent,
   wrapInGroup,
+  ungroup,
+  ungroupStatus,
   convertToBranch,
   addBranchPath,
   duplicateEvent,

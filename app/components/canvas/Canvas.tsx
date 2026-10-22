@@ -18,7 +18,7 @@ import 'reactflow/dist/style.css';
 
 import type { PointyDocumentStore } from '../../hooks/usePointyDocument';
 import type { WireOperator } from '../../lib/pointy';
-import { hasSuccessor } from '../../lib/pointy/edit';
+import { hasSuccessor, ungroupStatus } from '../../lib/pointy/edit';
 import { nodes as chainNodes } from '../../lib/pointy/walk';
 import type { Point } from '../../lib/pointy/geometry';
 import { EventNode, type EventNodeData } from './EventNode';
@@ -71,6 +71,7 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
     discard,
     remove,
     wrap,
+    ungroup,
     toBranch,
     addBranch,
     duplicate,
@@ -183,6 +184,9 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
         ? `[${node.attributes.map((a) => `${a.name}=${emitExpr(a.value)}`).join(', ')}]`
         : undefined;
 
+      // The frame stays a drawing — not draggable, not selectable, and
+      // right-click falls through to the pane: membership is structural, and
+      // the member's own menu is where Ungroup lives.
       out.push({
         id: `group-${i++}`,
         type: 'group',
@@ -390,7 +394,10 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
     if (!menu) return [];
     const id = menu.nodeId;
     const parallelMember = inParallel.has(id);
+    // Event refs live on the document's own flow nodes, not on the derived
+    // reactflow ones (where they sit under data).
     const ref = flow.nodes.find((n) => n.id === id)?.ref;
+    const grouped = ungroupStatus(doc.chain, id);
     const close = <T,>(run: (nodeId: string) => T) => () => {
       run(id);
       setMenu(null);
@@ -414,17 +421,26 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
         glyph: '◆',
         onSelect: close(toBranch),
       },
-      {
-        id: 'group',
-        label: 'Wrap in group',
-        shortcut: '⌘G',
-        glyph: '{ }',
-        // The one rule the canvas enforces rather than reports.
-        disabledReason: parallelMember
-          ? 'This event runs in a || parallel pair. A { } group is an orchestrator and cannot be a process — the parser rejects it.'
-          : undefined,
-        onSelect: close(wrap),
-      },
+      grouped.inGroup
+        ? {
+            id: 'group',
+            label: 'Ungroup',
+            shortcut: '⌘G',
+            glyph: '{ }',
+            disabledReason: grouped.refusal ?? undefined,
+            onSelect: close(ungroup),
+          }
+        : {
+            id: 'group',
+            label: 'Wrap in group',
+            shortcut: '⌘G',
+            glyph: '{ }',
+            // The one rule the canvas enforces rather than reports.
+            disabledReason: parallelMember
+              ? 'This event runs in a || parallel pair. A { } group is an orchestrator and cannot be a process — the parser rejects it.'
+              : undefined,
+            onSelect: close(wrap),
+          },
       {
         id: 'retry',
         label: ref?.retry ? 'Retry set — adjust in the inspector' : 'Add retry (×2)',
@@ -450,7 +466,22 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
         onSelect: close(remove),
       },
     ];
-  }, [menu, inParallel, flow.nodes, remove, wrap, toBranch, duplicate, addDefinition, changeRetry]);
+  }, [
+    menu,
+    inParallel,
+    doc.chain,
+    flow.nodes,
+    remove,
+    wrap,
+    ungroup,
+    toBranch,
+    duplicate,
+    addDefinition,
+    changeRetry,
+  ]);
+
+  /** The menu's header: the event's name (the frame itself never opens one). */
+  const menuTitle = flow.nodes.find((n) => n.id === menu?.nodeId)?.ref.name ?? 'Event';
 
   if (flow.nodes.length === 0) {
     return (
@@ -545,9 +576,7 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
 
       {menu && (
         <NodeContextMenu
-          title={
-            flow.nodes.find((n) => n.id === menu.nodeId)?.ref.name ?? 'Event'
-          }
+          title={menuTitle}
           items={menuItems}
           position={{ x: menu.x, y: menu.y }}
           onClose={() => setMenu(null)}

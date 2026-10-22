@@ -32,6 +32,7 @@ import {
   updateEvent,
   updateStaged,
   wrapInGroup,
+  ungroup,
   setParallel,
   isParallelJoin,
 } from '../lib/pointy';
@@ -277,6 +278,12 @@ export function usePointyDocument(initial: PointyDocument) {
     [applyStructural],
   );
 
+  /** The same menu slot, toggled: wrap puts a group on, ungroup takes it off. */
+  const ungroupEvent = useCallback(
+    (eventId: string) => applyStructural((d) => ungroup(d, eventId)),
+    [applyStructural],
+  );
+
   const toBranch = useCallback(
     (eventId: string) => applyStructural((d) => convertToBranch(d, eventId)),
     [applyStructural],
@@ -417,6 +424,7 @@ export function usePointyDocument(initial: PointyDocument) {
     deleteAttribute,
     changeRetry,
     wrap,
+    ungroup: ungroupEvent,
     toBranch,
     addBranch,
     duplicate,

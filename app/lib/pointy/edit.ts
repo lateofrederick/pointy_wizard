@@ -763,6 +763,161 @@ export function wrapInGroup(doc: PointyDocument, eventId: string): StructuralRes
 }
 
 /**
+ * The inverse of wrapInGroup: dissolve the `{ }` around this event, keeping
+ * what was inside.
+ *
+ * Only a *pure wrapper* dissolves — one member, no attributes. That is
+ * exactly the shape "Wrap in group" creates, so wrap/ungroup round-trips.
+ * A source-authored `{ A, B }[timeout=60]` carries meaning of its own: the
+ * group is the concurrency boundary (an orchestrator, not a process), and
+ * its attributes are directives about that boundary. Unwrapping either one
+ * away would silently rewrite the program, so both refuse with the reason —
+ * the same rule-the-canvas-enforces-says-why shape as every other structural
+ * action here.
+ */
+export function ungroup(doc: PointyDocument, eventId: string): StructuralResult {
+  if (!doc.chain) return { doc, refused: 'Nothing to ungroup.' };
+
+  const group = findOwningGroup(doc.chain, eventId);
+  if (!group) return { doc, refused: 'This event is not in a group.' };
+
+  const refusal = ungroupRefusalForGroup(group);
+  if (refusal) return { doc, refused: refusal };
+
+  // Identity match: findOwningGroup returned the node as it sits in the
+  // tree, so replacing the first occurrence of exactly that subtree puts the
+  // member where the group was — root, seq arm, branch body, anywhere.
+  const chain = replaceSubtree(doc.chain, (n) => n === group, group.members[0]);
+  return { doc: { ...doc, chain }, focusId: eventId };
+}
+
+/**
+ * Why this group cannot be unwrapped, or null when it can. Shared by ungroup
+ * (which checks again, because a model op should not trust its caller) and
+ * by the canvas, which greys the menu item and shows the same sentence.
+ */
+export function ungroupRefusalForGroup(group: Chain & { kind: 'group' }): string | null {
+  if (group.attributes.length > 0) {
+    return 'This group carries attributes — unwrapping it would drop them. Remove the attributes first.';
+  }
+  if (group.members.length !== 1) {
+    return `A { } with ${group.members.length} members is the concurrency boundary itself — unwrapping it would change the program. Delete its events instead; the frame goes with the last one.`;
+  }
+  return null;
+}
+
+/**
+ * What the canvas needs to draw the menu item: is this event inside a group
+ * at all, and if so, can that group be unwrapped right now.
+ */
+export function ungroupStatus(
+  chain: Chain | null,
+  eventId: string,
+): { inGroup: false } | { inGroup: true; refusal: string | null } {
+  if (!chain) return { inGroup: false };
+  const group = findOwningGroup(chain, eventId);
+  if (!group) return { inGroup: false };
+  return { inGroup: true, refusal: ungroupRefusalForGroup(group) };
+}
+
+/**
+ * The nearest group whose subtree contains this event — nearest first, so a
+ * group nested inside a group resolves to the inner one, the one unwrap
+ * would actually touch. Mirrors isDirectGroupMember's depth rules: a member
+ * may be the event itself, or anything under it (a branch head, a branch
+ * body, a leaf-level parallel).
+ */
+function findOwningGroup(chain: Chain, eventId: string): (Chain & { kind: 'group' }) | null {
+  switch (chain.kind) {
+    case 'group': {
+      for (const member of chain.members) {
+        const nested = findOwningGroup(member, eventId);
+        if (nested) return nested;
+      }
+      return chain.members.some((m) => subtreeHasEvent(m, eventId)) ? chain : null;
+    }
+    case 'seq':
+    case 'pipe':
+      return findOwningGroup(chain.left, eventId) ?? findOwningGroup(chain.right, eventId);
+    case 'parallel':
+      for (const member of chain.members) {
+        const found = findOwningGroup(member, eventId);
+        if (found) return found;
+      }
+      return null;
+    case 'branch':
+      for (const path of chain.paths) {
+        const found = findOwningGroup(path.body, eventId);
+        if (found) return found;
+      }
+      return null;
+    case 'event':
+      return null;
+  }
+}
+
+function subtreeHasEvent(chain: Chain | null, eventId: string): boolean {
+  if (!chain) return false;
+  switch (chain.kind) {
+    case 'event':
+      return chain.ref.id === eventId;
+    case 'seq':
+    case 'pipe':
+      return subtreeHasEvent(chain.left, eventId) || subtreeHasEvent(chain.right, eventId);
+    case 'parallel':
+    case 'group':
+      return chain.members.some((m) => subtreeHasEvent(m, eventId));
+    case 'branch':
+      return (
+        chain.on.id === eventId || chain.paths.some((p) => subtreeHasEvent(p.body, eventId))
+      );
+  }
+}
+
+/**
+ * Replace the subtree for which `match` holds, once — the first hit wins,
+ * and an unmatched tree comes back identity-equal (returning `chain` itself,
+ * not a copy), so callers can assert nothing moved.
+ */
+function replaceSubtree(
+  chain: Chain,
+  match: (node: Chain) => boolean,
+  replacement: Chain,
+): Chain {
+  if (match(chain)) return replacement;
+  switch (chain.kind) {
+    case 'event':
+      return chain;
+    case 'seq':
+    case 'pipe': {
+      const left = replaceSubtree(chain.left, match, replacement);
+      const right = replaceSubtree(chain.right, match, replacement);
+      if (left === chain.left && right === chain.right) return chain;
+      return { ...chain, left, right };
+    }
+    case 'parallel':
+    case 'group': {
+      let changed = false;
+      const members = chain.members.map((m) => {
+        const next = replaceSubtree(m, match, replacement);
+        if (next !== m) changed = true;
+        return next;
+      });
+      return changed ? { ...chain, members } : chain;
+    }
+    case 'branch': {
+      let changed = false;
+      const paths = chain.paths.map((p) => {
+        const body = replaceSubtree(p.body, match, replacement);
+        if (body !== p.body) changed = true;
+        return { ...p, body };
+      });
+      return changed ? { ...chain, paths } : chain;
+    }
+  }
+}
+
+/**
  * Turn an event into a branch.
  *
  * Descriptors are integers assigned by position: whatever already followed the
