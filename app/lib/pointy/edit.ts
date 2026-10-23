@@ -457,6 +457,17 @@ export function removeEvent(doc: PointyDocument, eventId: string): PointyDocumen
  *   - a `||` pair wire — it *is* the pair. Structural, not a relabelled
  *     connection (the same rule the Connection inspector states).
  *
+ * Which side of the cut leaves the program is a size decision, because a
+ * linear chain nests to the LEFT (`A -> B -> C` is `seq(seq(A,B),C)`): the
+ * join that draws `A -> B` sits at the bottom of that nest, and keeping its
+ * left arm would tear B out from under C and re-invent an `A -> C` wire that
+ * nobody drew — the cut's tail then reads as "deleting the first wire also
+ * deleted the rest". So the cut compares BOTH full sides — the join's own
+ * arm plus whatever sits before/after it in the enclosing chain — and stages
+ * the smaller one; on a tie the right side goes, matching end-of-chain cuts
+ * returning "the tail to staging". The side that stays keeps its own
+ * structure, so the connections inside it never move.
+ *
  * A branch wire deletes its path and returns the path's events to staging. A
  * branch left on one path stays a branch: `single-path-branch` is the lint
  * warning `removeEvent` already produces for the same shape, so both ways of
@@ -474,6 +485,8 @@ export function disconnect(
     return { doc, refused: 'That connection is not in the pipeline.' };
   }
 
+  const count = (n: Chain) => events(n).length;
+
   let cut = false;
   let freed: EventRef[] = [];
   let refused: string | undefined;
@@ -482,8 +495,14 @@ export function disconnect(
     `This join draws ${outs * ins} wires at once (a fan of ${outs} × ${ins}), ` +
     `so one cannot be deleted on its own. Delete one of the events instead.`;
 
-  /** Replace the node the wire lives in; leave everything else structurally alone. */
-  const rewrite = (node: Chain): Chain => {
+  /**
+   * Replace the node the wire lives in; leave everything else structurally
+   * alone. `before`/`after` count the events sitting on this node's side of
+   * every enclosing seq/pipe — the full picture the local join cannot see.
+   * Cuts inside a group/branch/parallel member are judged within that member,
+   * where its own first and last wires are the edges that exist.
+   */
+  const rewrite = (node: Chain, before: number, after: number): Chain => {
     switch (node.kind) {
       case 'seq':
       case 'pipe': {
@@ -496,11 +515,25 @@ export function disconnect(
             refused = fanReason(outs.length, ins.length);
             return node;
           }
+          const leftSize = count(node.left) + before;
+          const rightSize = count(node.right) + after;
           cut = true;
+          // Stage the smaller side, tie to the right. Keeping one side whole
+          // means the cut node is replaced by that arm and the parent chain
+          // carries the survivors — no wire inside them ever changes.
+          if (leftSize <= rightSize) {
+            freed = events(node.left);
+            return node.right;
+          }
           freed = events(node.right);
           return node.left;
         }
-        return { ...node, left: rewrite(node.left), right: rewrite(node.right) };
+        const rSize = count(node.right);
+        return {
+          ...node,
+          left: rewrite(node.left, before, rSize + after),
+          right: rewrite(node.right, before + count(node.left), after),
+        };
       }
 
       case 'branch': {
@@ -521,7 +554,7 @@ export function disconnect(
           if (paths.length === 0) return { kind: 'event', ref: node.on };
           return { ...node, paths };
         }
-        return { ...node, paths: node.paths.map((p) => ({ ...p, body: rewrite(p.body) })) };
+        return { ...node, paths: node.paths.map((p) => ({ ...p, body: rewrite(p.body, 0, 0) })) };
       }
 
       case 'parallel': {
@@ -537,18 +570,18 @@ export function disconnect(
             'between two events. Delete one of the events instead.';
           return node;
         }
-        return { ...node, members: node.members.map(rewrite) };
+        return { ...node, members: node.members.map((m) => rewrite(m, 0, 0)) };
       }
 
       case 'group':
-        return { ...node, members: node.members.map(rewrite) };
+        return { ...node, members: node.members.map((m) => rewrite(m, 0, 0)) };
 
       case 'event':
         return node;
     }
   };
 
-  const chain = rewrite(doc.chain);
+  const chain = rewrite(doc.chain, 0, 0);
   if (refused) return { doc, refused };
   // Both events are live but no join drew this wire — a stale selection.
   // Refusing beats reporting a delete that changed nothing.
@@ -766,14 +799,15 @@ export function wrapInGroup(doc: PointyDocument, eventId: string): StructuralRes
  * The inverse of wrapInGroup: dissolve the `{ }` around this event, keeping
  * what was inside.
  *
- * Only a *pure wrapper* dissolves — one member, no attributes. That is
- * exactly the shape "Wrap in group" creates, so wrap/ungroup round-trips.
- * A source-authored `{ A, B }[timeout=60]` carries meaning of its own: the
- * group is the concurrency boundary (an orchestrator, not a process), and
- * its attributes are directives about that boundary. Unwrapping either one
- * away would silently rewrite the program, so both refuse with the reason —
- * the same rule-the-canvas-enforces-says-why shape as every other structural
- * action here.
+ * A pure wrapper dissolves to its member, and a multi-member group dissolves
+ * to its members joined in sequence — the frame's job (holding them together)
+ * is done by the chain again. That is the shape "Wrap in group" and "Add to
+ * group" build, so wrap → add → ungroup returns every event to the chain in
+ * order. A source-authored `{ A, B }[timeout=60]` carries meaning of its own:
+ * its attributes are directives about the concurrency boundary, and
+ * unwrapping them away would silently drop them — so attributes still refuse
+ * with the reason, the same rule-the-canvas-enforces-says-why shape as every
+ * other structural action here.
  */
 export function ungroup(doc: PointyDocument, eventId: string): StructuralResult {
   if (!doc.chain) return { doc, refused: 'Nothing to ungroup.' };
@@ -784,10 +818,20 @@ export function ungroup(doc: PointyDocument, eventId: string): StructuralResult 
   const refusal = ungroupRefusalForGroup(group);
   if (refusal) return { doc, refused: refusal };
 
+  // Left-associated, the way the parser reads `A -> B -> C`, so emit → parse
+  // → emit holds after the dissolve.
+  const replacement =
+    group.members.length === 1
+      ? group.members[0]
+      : group.members.slice(1).reduce<Chain>(
+          (acc, member) => ({ kind: 'seq', left: acc, right: member }),
+          group.members[0],
+        );
+
   // Identity match: findOwningGroup returned the node as it sits in the
   // tree, so replacing the first occurrence of exactly that subtree puts the
   // member where the group was — root, seq arm, branch body, anywhere.
-  const chain = replaceSubtree(doc.chain, (n) => n === group, group.members[0]);
+  const chain = replaceSubtree(doc.chain, (n) => n === group, replacement);
   return { doc: { ...doc, chain }, focusId: eventId };
 }
 
@@ -902,9 +946,6 @@ export function groupHandle(
 export function ungroupRefusalForGroup(group: Chain & { kind: 'group' }): string | null {
   if (group.attributes.length > 0) {
     return 'This group carries attributes — unwrapping it would drop them. Remove the attributes first.';
-  }
-  if (group.members.length !== 1) {
-    return `A { } with ${group.members.length} members is the concurrency boundary itself — unwrapping it would change the program. Delete its events instead; the frame goes with the last one.`;
   }
   return null;
 }

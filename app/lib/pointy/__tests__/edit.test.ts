@@ -296,11 +296,29 @@ function branchDoc(): PointyDocument {
 }
 
 describe('disconnect — the wire popover deletes a connection', () => {
-  it('cuts the join and returns the tail to staging, not to the void', () => {
-    const before = { ...line(), layout: { c: { x: 5, y: 7 } } };
-    const { doc, refused } = disconnect(before, 'b', 'c');
-
+  it('cuts the first wire and the tail stays connected — only A leaves', () => {
+    const four: PointyDocument = {
+      ...emptyDocument('t'),
+      chain: {
+        kind: 'seq',
+        left: {
+          kind: 'seq',
+          left: { kind: 'seq', left: e(ref('a', 'A')), right: e(ref('b', 'B')) },
+          right: e(ref('c', 'C')),
+        },
+        right: e(ref('d', 'D')),
+      },
+    };
+    const { doc, refused } = disconnect(four, 'a', 'b');
     expect(refused).toBeUndefined();
+    expect(names(doc)).toEqual(['B', 'C', 'D']);
+    expect(wires(doc)).toEqual(['b-seq->c', 'c-seq->d']);
+    expect(doc.staged.map((s) => s.id)).toEqual(['a']);
+  });
+
+  it('cuts the last wire and the head stays connected — only C leaves', () => {
+    const before = { ...line(), layout: { c: { x: 5, y: 7 } } };
+    const { doc } = disconnect(before, 'b', 'c');
     expect(names(doc)).toEqual(['A', 'B']);
     expect(wires(doc)).toEqual(['a-seq->b']);
     expect(doc.staged.map((s) => s.id)).toEqual(['c']);
@@ -313,11 +331,11 @@ describe('disconnect — the wire popover deletes a connection', () => {
     expect(lint(doc).some((d) => d.code === 'unconnected-event')).toBe(true);
   });
 
-  it('cuts a mid-chain join and the events either side meet around it', () => {
+  it('cuts a first wire mid-chain: the smaller side leaves, the rest keeps its wires', () => {
     const { doc } = disconnect(line(), 'a', 'b');
-    expect(names(doc)).toEqual(['A', 'C']);
-    expect(wires(doc)).toEqual(['a-seq->c']);
-    expect(doc.staged.map((s) => s.id)).toEqual(['b']);
+    expect(names(doc)).toEqual(['B', 'C']);
+    expect(wires(doc)).toEqual(['b-seq->c']);
+    expect(doc.staged.map((s) => s.id)).toEqual(['a']);
   });
 
   it('keeps the parent join’s operator when the cut child was a pipe', () => {
@@ -331,8 +349,8 @@ describe('disconnect — the wire popover deletes a connection', () => {
     };
     const { doc, refused } = disconnect(before, 'a', 'b');
     expect(refused).toBeUndefined();
-    expect(wires(doc)).toEqual(['a-seq->c']);
-    expect(doc.staged.map((s) => s.id)).toEqual(['b']);
+    expect(wires(doc)).toEqual(['b-seq->c']);
+    expect(doc.staged.map((s) => s.id)).toEqual(['a']);
   });
 
   it('deletes a branch path and leaves the other descriptor intact', () => {

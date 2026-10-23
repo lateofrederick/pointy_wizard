@@ -192,20 +192,53 @@ describe('ungroup — the inverse of wrap', () => {
     expect(doc).toBe(screen03);
   });
 
-  it('refuses a multi-member group — it is the concurrency boundary', () => {
-    const a = blankEvent('A');
-    const b = blankEvent('B');
+  it('dissolves a multi-member group: the members stay, in sequence', () => {
+    const a: EventRef = { ...blankEvent('A'), id: 'a' };
+    const b: EventRef = { ...blankEvent('B'), id: 'b' };
+    const c: EventRef = { ...blankEvent('C'), id: 'c' };
     const doc = {
       ...emptyDocument(),
       chain: {
-        kind: 'group' as const,
-        members: [e(a), e(b)],
-        attributes: [],
+        kind: 'seq' as const,
+        left: { kind: 'group' as const, members: [e(a), e(b)], attributes: [] },
+        right: e(c),
       },
     };
 
-    const { refused } = ungroup(doc, a.id);
-    expect(refused).toMatch(/2 members/);
+    const next = ungroup(doc, a.id);
+    expect(next.refused).toBeUndefined();
+    expect(next.doc.chain).toEqual({
+      kind: 'seq',
+      left: { kind: 'seq', left: e(a), right: e(b) },
+      right: e(c),
+    });
+    // The frame's members are a sequence again: a -> b, b -> c.
+    expect(chainToFlow(next.doc).edges.map((x) => `${x.source}->${x.target}`)).toEqual([
+      'a->b',
+      'b->c',
+    ]);
+    // …and the menu is not greyed out for it.
+    expect(ungroupStatus(doc.chain, a.id)).toEqual({ inGroup: true, refusal: null });
+  });
+
+  it('round-trips wrap + add-to-group + ungroup back to the chain', () => {
+    const a = blankEvent('A');
+    const b = blankEvent('B');
+    const start: PointyDocument = {
+      ...emptyDocument(),
+      chain: { kind: 'seq', left: e(a), right: e(b) },
+    };
+    const before = emit(start);
+
+    const wrapped = wrapInGroup(start, a.id);
+    const grown = addToGroup(wrapped.doc, b.id, a.id);
+    expect(grown.refused).toBeUndefined();
+    expect(emit(grown.doc)).toContain('{ A, B }');
+
+    const { doc, refused } = ungroup(grown.doc, a.id);
+    expect(refused).toBeUndefined();
+    expect(emit(doc)).toBe(before); // both events back in sequence, frame gone
+    expect(emit(parse(emit(doc)))).toBe(before); // and it re-parses to itself
   });
 
   it('refuses an event that is not in a group', () => {

@@ -192,3 +192,21 @@ body {
 .dark .pointy-wire--selected {
   filter: drop-shadow(0 0 5px var(--wire-stroke));
 }
+
+/* reactflow's stock stylesheet dresses `.react-flow__node-group` in its own
+   default-group costume — a grey plate (background rgba(240,240,240,.25)),
+   a forced 150px width, padding, a solid border — meant for the built-in
+   group component. Our GroupNode draws its own dashed frame sized to its
+   members; the stock box showed up as a grey slab jammed against the frame's
+   left end, with the frame overflowing it. Neutralise the costume (the
+   doubled class keeps this winning regardless of stylesheet order). */
+.react-flow__node.react-flow__node-group {
+  width: auto;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  color: inherit;
+  font-size: inherit;
+  text-align: left;
+}

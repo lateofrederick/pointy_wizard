@@ -624,6 +624,38 @@ Node ids (3:2) open in Figma via ?node-id=3-2
       → editor (RESOLVES TO, grammar card, Save gating, commit) → save +
       reload keeps it; Escape returns to DIRECTIVES; pane click
       deselects. 371 green, gate clean.
+[x] Follow-up — three canvas bugs reported together, all reproduced in a
+      real browser first. (1) "we should be able to ungroup": ungroup
+      refused any group past one member ("it is the concurrency boundary
+      itself"), which is now every group "Add to group" creates — the
+      refusal outlived its reason. ungroupRefusalForGroup keeps only the
+      ATTRIBUTES refusal (those are directives about the boundary and
+      unwrapping would drop them); a frame with N members now dissolves to
+      its members joined in sequence, left-associated the way the parser
+      reads `A -> B -> C`, so emit → parse → emit holds and wrap → add →
+      ungroup returns every event to the chain in order. (2) "a dark grey
+      rectangle to the left of the group": reactflow's stock stylesheet
+      dresses `.react-flow__node-group` in its own default-group costume —
+      a grey plate (rgba(240,240,240,.25)), forced 150px width, padding,
+      solid border — meant for the built-in group component; ours draws its
+      own dashed frame, so the stock box sat as a grey slab against the
+      frame's left end with the frame overflowing it. Neutralised in
+      globals.css (doubled class so it wins regardless of stylesheet
+      order); the wrapper now hugs its content. (3) "delete the first
+      connection and the ones after it die too": a linear chain nests LEFT
+      (`A -> B -> C` is `seq(seq(A,B),C)`), so the join drawing A -> B sits
+      at the BOTTOM of the nest; disconnect kept that join's left arm,
+      which tore B out from under everything after it and re-invented an
+      A -> C wire nobody drew. The cut now threads before/after counts
+      through every enclosing seq/pipe and compares the two FULL sides,
+      staging the smaller (tie to the right, matching tail cuts); the
+      survivors keep their own structure, so cutting the first wire of
+      A -> B -> C -> D stages A and leaves B -> C -> D untouched. Branch,
+      fan and || refusals unchanged; tests updated where they had encoded
+      the tear-out, plus a 4-event first-wire case and the wrap+add+ungroup
+      round-trip. Verified live: cut first wire → tail intact, A staged;
+      grey slab gone; two-member Ungroup enabled and dissolves to sequence.
+      373 green, gate clean.
 
 
 == UNDESIGNED — needs design before planning ==                              §11
