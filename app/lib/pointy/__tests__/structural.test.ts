@@ -13,6 +13,8 @@ import {
   ungroupStatus,
   wrapInGroup,
   addToGroup,
+  removeFromGroup,
+  removeFromGroupLabel,
 } from '../edit';
 import { emit } from '../emit';
 import { parse } from '../parse';
@@ -145,10 +147,11 @@ describe('ungroup — the inverse of wrap', () => {
 
     const next = ungroup(doc, b.id);
     expect(next.refused).toBeUndefined();
+    // The spine re-folds left-associated, the shape the parser itself reads.
     expect(next.doc.chain).toEqual({
       kind: 'seq',
-      left: e(a),
-      right: { kind: 'seq', left: e(b), right: e(c) },
+      left: { kind: 'seq', left: e(a), right: e(b) },
+      right: e(c),
     });
   });
 
@@ -443,6 +446,149 @@ describe('addToGroup — a second member joins', () => {
       const loose = blankEvent('Loose');
       const staged = stageEvent(doc, loose, { x: 0, y: 0 });
       expect(moveIntoGroupRefusal(staged, loose.id)).toMatch(/wire it in first/);
+    });
+  });
+});
+
+describe('removeFromGroup — one member leaves, the frame stays', () => {
+  const seq = (l: Chain, r: Chain): Chain => ({ kind: 'seq', left: l, right: r });
+  const group = (members: Chain[], attributes: Attr[] = []): Chain => ({
+    kind: 'group',
+    members,
+    attributes,
+  });
+  const branchOn = (head: EventRef, body: Chain): Chain => ({
+    kind: 'branch',
+    on: head,
+    paths: [{ descriptor: 0, label: 'success', body }],
+  });
+  const wiresOf = (d: PointyDocument) =>
+    chainToFlow(d).edges.map((x) => `${x.source}->${x.target}`);
+
+  it('takes one member out and splices it back into the chain after the frame', () => {
+    const A = blankEvent('A');
+    const B = blankEvent('B');
+    const doc = { ...emptyDocument(), chain: group([e(A), e(B)]) };
+
+    const result = removeFromGroup(doc, B.id);
+    expect(result.refused).toBeUndefined();
+    expect(result.focusId).toBe(B.id);
+    expect(result.doc.chain).toEqual(seq(group([e(A)]), e(B)));
+    expect(emit(result.doc)).toContain('{ A }\n  -> B');
+  });
+
+  it('keeps the neighbours wired: X -> { A, B } -> Y loses only a wall', () => {
+    const X: EventRef = { ...blankEvent('X'), id: 'x' };
+    const A: EventRef = { ...blankEvent('A'), id: 'a' };
+    const B: EventRef = { ...blankEvent('B'), id: 'b' };
+    const Y: EventRef = { ...blankEvent('Y'), id: 'y' };
+    const doc = {
+      ...emptyDocument(),
+      chain: seq(seq(e(X), group([e(A), e(B)])), e(Y)),
+    };
+
+    const result = removeFromGroup(doc, B.id);
+    expect(result.refused).toBeUndefined();
+    expect(wiresOf(result.doc)).toEqual(['x->a', 'a->b', 'b->y']);
+    // the frame survives around A
+    expect(nodes(result.doc.chain!).some((n) => n.kind === 'group')).toBe(true);
+  });
+
+  it('keeps the frame’s attributes — they describe the boundary, which stays', () => {
+    const A = blankEvent('A');
+    const B = blankEvent('B');
+    const attrs: Attr[] = [{ name: 'timeout', value: { kind: 'literal', value: 60 } }];
+    const doc = { ...emptyDocument(), chain: group([e(A), e(B)], attrs) };
+
+    const result = removeFromGroup(doc, B.id);
+    expect(result.refused).toBeUndefined();
+    expect(result.doc.chain).toEqual(seq(group([e(A)], attrs), e(B)));
+  });
+
+  it('refuses the only member — that is what Ungroup is for', () => {
+    const A = blankEvent('A');
+    const doc = { ...emptyDocument(), chain: group([e(A)]) };
+    expect(removeFromGroup(doc, A.id).refused).toMatch(/only member/);
+  });
+
+  it('refuses an event that is not in a group', () => {
+    const A = blankEvent('A');
+    const doc = { ...emptyDocument(), chain: e(A) };
+    expect(removeFromGroup(doc, A.id).refused).toMatch(/not in a group/);
+  });
+
+  it('takes a branch head whole, paths and all', () => {
+    const R = blankEvent('Route');
+    const A = blankEvent('A');
+    const C = blankEvent('C');
+    const doc = {
+      ...emptyDocument(),
+      chain: group([branchOn(R, e(A)), e(C)]),
+    };
+
+    const result = removeFromGroup(doc, R.id);
+    expect(result.refused).toBeUndefined();
+    expect(result.doc.chain).toEqual(seq(group([e(C)]), branchOn(R, e(A))));
+  });
+
+  it('collapses a composite member around a leaf that leaves', () => {
+    const A = blankEvent('A');
+    const B = blankEvent('B');
+    const C = blankEvent('C');
+    // { A -> B, C }: B is not a direct member, but it can still leave.
+    const doc = {
+      ...emptyDocument(),
+      chain: group([seq(e(A), e(B)), e(C)]),
+    };
+
+    const result = removeFromGroup(doc, B.id);
+    expect(result.refused).toBeUndefined();
+    expect(result.doc.chain).toEqual(seq(group([e(A), e(C)]), e(B)));
+  });
+
+  it('re-parses to itself after the splice', () => {
+    const X = blankEvent('X');
+    const A = blankEvent('A');
+    const B = blankEvent('B');
+    const Y = blankEvent('Y');
+    const doc = {
+      ...emptyDocument(),
+      chain: seq(seq(e(X), group([e(A), e(B)])), e(Y)),
+    };
+
+    const result = removeFromGroup(doc, B.id);
+    expect(emit(parse(emit(result.doc)))).toBe(emit(result.doc));
+  });
+
+  it('undoes addToGroup: same wire, frame still around the first member', () => {
+    const A: EventRef = { ...blankEvent('A'), id: 'a' };
+    const B: EventRef = { ...blankEvent('B'), id: 'b' };
+    const start: PointyDocument = {
+      ...emptyDocument(),
+      chain: seq(e(A), e(B)),
+    };
+    const grown = addToGroup(wrapInGroup(start, A.id).doc, B.id, A.id);
+    expect(grown.refused).toBeUndefined();
+
+    const back = removeFromGroup(grown.doc, B.id);
+    expect(back.refused).toBeUndefined();
+    expect(wiresOf(back.doc)).toEqual(['a->b']);
+    expect(back.doc.chain).toEqual(seq(group([e(A)]), e(B)));
+  });
+
+  describe('removeFromGroupLabel — what the menu offers', () => {
+    it('names the group for a member of two or more', () => {
+      const A = blankEvent('A');
+      const B = blankEvent('B');
+      const C = blankEvent('C');
+      const doc = { ...emptyDocument(), chain: group([e(A), e(B), e(C)]) };
+      expect(removeFromGroupLabel(doc.chain, B.id)).toBe('{ A, B, … }');
+    });
+
+    it('offers nothing for a lone member — Ungroup covers it', () => {
+      const A = blankEvent('A');
+      const doc = { ...emptyDocument(), chain: group([e(A)]) };
+      expect(removeFromGroupLabel(doc.chain, A.id)).toBeNull();
     });
   });
 });

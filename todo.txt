@@ -656,6 +656,32 @@ Node ids (3:2) open in Figma via ?node-id=3-2
       round-trip. Verified live: cut first wire → tail intact, A staged;
       grey slab gone; two-member Ungroup enabled and dissolves to sequence.
       373 green, gate clean.
+[x] Follow-up — "when I add an event to a group, I should be able to
+      remove it, without removing other events from the group": the only
+      exits were Ungroup (dissolves the whole frame) and delete, so one
+      mistaken "Add to { A }" had no undo. New op removeFromGroup + a
+      "Remove from { A, B }" menu row (named by the group's members, same
+      cap as Add-to; absent for a lone member, where Ungroup already is
+      that door). The frame STAYS — remaining members, attributes and
+      place in the chain — and the removed event rejoins the chain right
+      after it, still running: attributes are no obstacle, unlike ungroup,
+      because the boundary they describe survives. What leaves is the
+      event leaf — or a whole branch when the event is a branch head —
+      found anywhere in the group's subtree, so a leaf inside a
+      source-authored composite member ({ A -> B, C }) leaves on its own
+      and the member collapses by removeEvent's rules. Getting the splice
+      right surfaced a real emit constraint: the parser nests chains LEFT
+      (seq(seq(A,B),C)) and emit only round-trips that shape — a seq
+      dropped into a right-arm slot renders inline (`-> { A } -> B`) and
+      re-parses as a different tree. So the new spliceReplace swaps a node
+      for a run by flattening the holding spine to its units, taking the
+      slot, and re-folding left-associated (joins the run introduces carry
+      the target's operator) — and ungroup's multi-member dissolve now
+      goes through it too, fixing the same latent wobble there. Verified
+      live: wrap Extract → Add to { Extract } → Transform's menu offers
+      "Remove from { Extract, Transform }" → frame remains around
+      Extract, wires Extract → Transform → Load, source reads
+      `{ Extract } / -> Transform / -> Load`. 384 green, gate clean.
 
 
 == UNDESIGNED — needs design before planning ==                              §11

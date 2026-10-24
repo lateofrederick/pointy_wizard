@@ -34,6 +34,7 @@ import {
   wrapInGroup,
   ungroup,
   addToGroup,
+  removeFromGroup,
   setParallel,
   isParallelJoin,
 } from '../lib/pointy';
@@ -292,6 +293,12 @@ export function usePointyDocument(initial: PointyDocument) {
     [applyStructural],
   );
 
+  /** "Remove from { A, B }" — one member leaves; the frame and the rest stay. */
+  const removeMember = useCallback(
+    (eventId: string) => applyStructural((d) => removeFromGroup(d, eventId)),
+    [applyStructural],
+  );
+
   const toBranch = useCallback(
     (eventId: string) => applyStructural((d) => convertToBranch(d, eventId)),
     [applyStructural],
@@ -434,6 +441,7 @@ export function usePointyDocument(initial: PointyDocument) {
     wrap,
     ungroup: ungroupEvent,
     addToGroup: addMember,
+    removeFromGroup: removeMember,
     toBranch,
     addBranch,
     duplicate,

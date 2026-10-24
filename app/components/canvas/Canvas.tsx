@@ -19,7 +19,13 @@ import 'reactflow/dist/style.css';
 import type { PointyDocumentStore } from '../../hooks/usePointyDocument';
 import type { Chain } from '../../types/pointy';
 import type { WireOperator } from '../../lib/pointy';
-import { hasSuccessor, ungroupStatus, moveIntoGroupRefusal, groupHandle } from '../../lib/pointy/edit';
+import {
+  hasSuccessor,
+  ungroupStatus,
+  moveIntoGroupRefusal,
+  groupHandle,
+  removeFromGroupLabel,
+} from '../../lib/pointy/edit';
 import { nodes as chainNodes, events as chainEvents } from '../../lib/pointy/walk';
 import type { Point } from '../../lib/pointy/geometry';
 import { EventNode, type EventNodeData } from './EventNode';
@@ -74,6 +80,7 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
     wrap,
     ungroup,
     addToGroup,
+    removeFromGroup,
     toBranch,
     addBranch,
     duplicate,
@@ -472,6 +479,24 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
               };
             });
 
+    /**
+     * "Remove from { A, B }" — one member leaves, the frame and the rest
+     * stay. Only when the group has someone left after the exit: a lone
+     * member is exactly what Ungroup dissolves, so the row would be a
+     * second door to the same room.
+     */
+    const removeLabel = removeFromGroupLabel(doc.chain, id);
+    const removeItems: MenuItem[] = removeLabel
+      ? [
+          {
+            id: 'remove-from-group',
+            label: `Remove from ${removeLabel}`,
+            glyph: '{ }',
+            onSelect: close(removeFromGroup),
+          },
+        ]
+      : [];
+
     return [
       {
         id: 'define',
@@ -510,6 +535,7 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
               : undefined,
             onSelect: close(wrap),
           },
+      ...removeItems,
       ...addToItems,
       {
         id: 'retry',
@@ -545,6 +571,7 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
     wrap,
     ungroup,
     addToGroup,
+    removeFromGroup,
     toBranch,
     duplicate,
     addDefinition,

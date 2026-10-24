@@ -36,6 +36,8 @@ export {
   ungroup,
   ungroupStatus,
   addToGroup,
+  removeFromGroup,
+  removeFromGroupLabel,
   moveIntoGroupRefusal,
   groupHandle,
   convertToBranch,
