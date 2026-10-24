@@ -23,6 +23,7 @@ import {
   hasSuccessor,
   ungroupStatus,
   moveIntoGroupRefusal,
+  addToGroupRefusal,
   groupHandle,
   removeFromGroupLabel,
 } from '../../lib/pointy/edit';
@@ -472,7 +473,12 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
                 id: `add-to-${i}`,
                 label: `Add to { ${names.slice(0, 2).join(', ')}${names.length > 2 ? ', …' : ''} }`,
                 glyph: '{ }',
-                disabledReason: via ? undefined : 'That group has no member to act through.',
+                // The frame keeps its wiring, so the reason covers the
+                // frame-side facts too (a fan frame, or an event that is not
+                // wired to the frame's edge).
+                disabledReason: via
+                  ? addToGroupRefusal(doc, id, via) ?? undefined
+                  : 'That group has no member to act through.',
                 onSelect: close((nodeId) => {
                   if (via) addToGroup(nodeId, via);
                 }),

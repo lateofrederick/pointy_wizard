@@ -195,33 +195,22 @@ describe('ungroup — the inverse of wrap', () => {
     expect(doc).toBe(screen03);
   });
 
-  it('dissolves a multi-member group: the members stay, in sequence', () => {
-    const a: EventRef = { ...blankEvent('A'), id: 'a' };
-    const b: EventRef = { ...blankEvent('B'), id: 'b' };
-    const c: EventRef = { ...blankEvent('C'), id: 'c' };
+  it('refuses a multi-member group — the frame draws their fan', () => {
+    const a = blankEvent('A');
+    const b = blankEvent('B');
     const doc = {
       ...emptyDocument(),
       chain: {
-        kind: 'seq' as const,
-        left: { kind: 'group' as const, members: [e(a), e(b)], attributes: [] },
-        right: e(c),
+        kind: 'group' as const,
+        members: [e(a), e(b)],
+        attributes: [],
       },
     };
 
-    const next = ungroup(doc, a.id);
-    expect(next.refused).toBeUndefined();
-    expect(next.doc.chain).toEqual({
-      kind: 'seq',
-      left: { kind: 'seq', left: e(a), right: e(b) },
-      right: e(c),
-    });
-    // The frame's members are a sequence again: a -> b, b -> c.
-    expect(chainToFlow(next.doc).edges.map((x) => `${x.source}->${x.target}`)).toEqual([
-      'a->b',
-      'b->c',
-    ]);
-    // …and the menu is not greyed out for it.
-    expect(ungroupStatus(doc.chain, a.id)).toEqual({ inGroup: true, refusal: null });
+    const { refused, doc: next } = ungroup(doc, a.id);
+    expect(refused).toMatch(/fan/);
+    expect(refused).toMatch(/Remove members one by one/);
+    expect(next).toBe(doc);
   });
 
   it('round-trips wrap + add-to-group + ungroup back to the chain', () => {
@@ -236,12 +225,42 @@ describe('ungroup — the inverse of wrap', () => {
     const wrapped = wrapInGroup(start, a.id);
     const grown = addToGroup(wrapped.doc, b.id, a.id);
     expect(grown.refused).toBeUndefined();
-    expect(emit(grown.doc)).toContain('{ A, B }');
+    expect(emit(grown.doc)).toContain('{ A -> B }');
 
     const { doc, refused } = ungroup(grown.doc, a.id);
     expect(refused).toBeUndefined();
     expect(emit(doc)).toBe(before); // both events back in sequence, frame gone
     expect(emit(parse(emit(doc)))).toBe(before); // and it re-parses to itself
+  });
+
+  it('is wiring-neutral for a sequence frame mid-chain', () => {
+    const X: EventRef = { ...blankEvent('X'), id: 'x' };
+    const A: EventRef = { ...blankEvent('A'), id: 'a' };
+    const B: EventRef = { ...blankEvent('B'), id: 'b' };
+    const Y: EventRef = { ...blankEvent('Y'), id: 'y' };
+    const doc = {
+      ...emptyDocument(),
+      chain: {
+        kind: 'seq' as const,
+        left: e(X),
+        right: {
+          kind: 'seq' as const,
+          left: {
+            kind: 'group' as const,
+            members: [{ kind: 'seq' as const, left: e(A), right: e(B) }],
+            attributes: [],
+          },
+          right: e(Y),
+        },
+      },
+    };
+    const before = chainToFlow(doc).edges.map((x) => `${x.source}->${x.target}`);
+
+    const { doc: next, refused } = ungroup(doc, A.id);
+    expect(refused).toBeUndefined();
+    const after = chainToFlow(next).edges.map((x) => `${x.source}->${x.target}`);
+    expect([...after].sort()).toEqual([...before].sort()); // x->a, a->b, b->y — untouched
+    expect(emit(parse(emit(next)))).toBe(emit(next));
   });
 
   it('refuses an event that is not in a group', () => {
@@ -293,22 +312,34 @@ describe('addToGroup — a second member joins', () => {
     return { A, B, C, doc: wrapped.doc };
   }
 
-  it('splices the event out of its old slot and into the group', () => {
+  it('merges the event into the frame without touching a wire', () => {
     const { A, B, C, doc } = wrappedLine();
+    const before = chainToFlow(doc).edges.map((x) => `${x.source}->${x.target}`);
+
     const result = addToGroup(doc, B.id, A.id);
     expect(result.refused).toBeUndefined();
-    expect(result.doc.chain).toEqual(seq(group([e(A), e(B)]), e(C)));
+    expect(result.doc.chain).toEqual(seq(group([seq(e(A), e(B))]), e(C)));
     expect(result.focusId).toBe(B.id);
-    // A group is not atomic, so emit gives it its own line.
-    expect(emit(result.doc)).toContain('{ A, B }\n  -> C');
+    // The frame holds a sequence, so emit gives it its own line.
+    expect(emit(result.doc)).toContain('{ A -> B }\n  -> C');
+    // Wiring-neutral: the wires read the same before and after.
+    const after = chainToFlow(result.doc).edges.map((x) => `${x.source}->${x.target}`);
+    expect(after).toEqual(before);
   });
 
-  it('rewires: the member fans in with the group and out to the successor', () => {
-    const { A, B, C, doc } = wrappedLine();
-    const moved = addToGroup(doc, B.id, A.id).doc;
+  it('is wiring-neutral mid-chain: X -> { A } -> B -> C, add B', () => {
+    const A = blankEvent('A');
+    const B = blankEvent('B');
+    const C = blankEvent('C');
+    const base = { ...emptyDocument(), chain: seq(seq(e(A), e(B)), e(C)) };
+    const wrapped = wrapInGroup(base, B.id).doc;
+    const before = chainToFlow(wrapped).edges.map((x) => `${x.source}->${x.target}`);
 
-    const edges = chainToFlow(moved).edges.map((x) => `${x.source}->${x.target}`);
-    expect(edges.sort()).toEqual([`${A.id}->${C.id}`, `${B.id}->${C.id}`].sort());
+    const result = addToGroup(wrapped, A.id, B.id); // A feeds the frame
+    expect(result.refused).toBeUndefined();
+    const after = chainToFlow(result.doc).edges.map((x) => `${x.source}->${x.target}`);
+    expect(after).toEqual(before);
+    expect(emit(result.doc)).toContain('{ A -> B }');
   });
 
   it('emits a member list the parser reads back unchanged', () => {
@@ -317,7 +348,7 @@ describe('addToGroup — a second member joins', () => {
     expect(emit(parse(emit(moved)))).toBe(emit(moved));
   });
 
-  it('collapses to a root group when the member was the last thing outside', () => {
+  it('collapses to a root frame when the member was the last thing outside', () => {
     const A = blankEvent('A');
     const B = blankEvent('B');
     const base = { ...emptyDocument(), chain: seq(e(A), e(B)) };
@@ -325,11 +356,60 @@ describe('addToGroup — a second member joins', () => {
 
     const result = addToGroup(wrapped, B.id, A.id);
     expect(result.refused).toBeUndefined();
-    expect(result.doc.chain).toEqual(group([e(A), e(B)]));
-    expect(emit(result.doc)).toContain('{ A, B }');
+    expect(result.doc.chain).toEqual(group([seq(e(A), e(B))]));
+    expect(emit(result.doc)).toContain('{ A -> B }');
   });
 
-  it('moves a branch head whole — paths attached', () => {
+  it('refuses an event that is not wired to the frame’s edge', () => {
+    const { A, C, doc } = wrappedLine(); // A wrapped, B between: C is not adjacent
+    const result = addToGroup(doc, C.id, A.id);
+    expect(result.refused).toMatch(/without rewiring/);
+    expect(result.doc).toBe(doc);
+  });
+
+  it('refuses a fan frame — its members fan out of the frame', () => {
+    const X = blankEvent('X');
+    const A = blankEvent('A');
+    const B = blankEvent('B');
+    const doc: PointyDocument = {
+      ...emptyDocument(),
+      chain: seq(e(X), group([e(A), e(B)])),
+    };
+
+    const result = addToGroup(doc, X.id, A.id);
+    expect(result.refused).toMatch(/fan out of the frame/);
+    expect(result.doc).toBe(doc);
+  });
+
+  it('moves a branch head whole when the frame feeds it', () => {
+    const R = blankEvent('Route');
+    const A = blankEvent('A');
+    const B = blankEvent('B');
+    const C = blankEvent('C');
+    const branch: Chain = {
+      kind: 'branch',
+      on: R,
+      paths: [
+        { descriptor: 0, body: e(B) },
+        { descriptor: 1, body: e(C) },
+      ],
+    };
+    const base = { ...emptyDocument(), chain: seq(e(A), branch) };
+    const wrapped = wrapInGroup(base, A.id).doc;
+    const before = chainToFlow(wrapped).edges.map((x) => `${x.source}->${x.target}`);
+
+    const result = addToGroup(wrapped, R.id, A.id);
+    expect(result.refused).toBeUndefined();
+    expect(result.doc.chain).toEqual(group([seq(e(A), branch)]));
+
+    // Wiring-neutral: the frame fed the branch before; A -> Route now runs
+    // inside it, and the paths still leave the frame.
+    const after = chainToFlow(result.doc).edges.map((x) => `${x.source}->${x.target}`);
+    expect(after).toEqual(before);
+    expect(emit(parse(emit(result.doc)))).toBe(emit(result.doc));
+  });
+
+  it('refuses a branch that precedes the frame — its head does not feed it', () => {
     const R = blankEvent('Route');
     const A = blankEvent('A');
     const B = blankEvent('B');
@@ -346,16 +426,11 @@ describe('addToGroup — a second member joins', () => {
     const wrapped = wrapInGroup(base, D.id).doc;
 
     const result = addToGroup(wrapped, R.id, D.id);
-    expect(result.refused).toBeUndefined();
-    expect(result.doc.chain).toEqual(group([e(D), branch]));
-
-    // Legal source both ways: a group member is a sequence, and a branch
-    // parses as one unit inside the braces.
-    expect(emit(result.doc)).toContain('{ D, Route(0 -> A, 1 -> B) }');
-    expect(emit(parse(emit(result.doc)))).toBe(emit(result.doc));
+    expect(result.refused).toMatch(/without rewiring/);
+    expect(result.doc).toBe(wrapped);
   });
 
-  it('refuses a group that lives inside the branch being moved', () => {
+  it('refuses a frame that sits inside a branch path, out of reach', () => {
     const R = blankEvent('Route');
     const A = blankEvent('A');
     const B = blankEvent('B');
@@ -367,11 +442,10 @@ describe('addToGroup — a second member joins', () => {
         { descriptor: 1, body: e(B) },
       ],
     };
-    const base = { ...emptyDocument(), chain: branch };
-    const wrapped = wrapInGroup(base, A.id).doc; // { A } sits in path 0
+    const wrapped = wrapInGroup({ ...emptyDocument(), chain: branch }, A.id).doc;
 
     const result = addToGroup(wrapped, R.id, A.id);
-    expect(result.refused).toMatch(/inside the event you are moving/);
+    expect(result.refused).toMatch(/without rewiring/);
     expect(result.doc).toBe(wrapped);
   });
 
@@ -544,6 +618,46 @@ describe('removeFromGroup — one member leaves, the frame stays', () => {
     const result = removeFromGroup(doc, B.id);
     expect(result.refused).toBeUndefined();
     expect(result.doc.chain).toEqual(seq(group([e(A), e(C)]), e(B)));
+  });
+
+  it('re-enters on the wired side: removing the first event splices before the frame', () => {
+    const A: EventRef = { ...blankEvent('A'), id: 'a' };
+    const B: EventRef = { ...blankEvent('B'), id: 'b' };
+    const C: EventRef = { ...blankEvent('C'), id: 'c' };
+    const doc = {
+      ...emptyDocument(),
+      chain: seq(
+        {
+          kind: 'group' as const,
+          members: [{ kind: 'seq' as const, left: e(A), right: e(B) }],
+          attributes: [],
+        },
+        e(C),
+      ),
+    };
+    const before = chainToFlow(doc).edges.map((x) => `${x.source}->${x.target}`);
+
+    const result = removeFromGroup(doc, A.id);
+    expect(result.refused).toBeUndefined();
+    expect(result.doc.chain).toEqual(seq(seq(e(A), group([e(B)])), e(C)));
+    const after = chainToFlow(result.doc).edges.map((x) => `${x.source}->${x.target}`);
+    expect([...after].sort()).toEqual([...before].sort()); // a->b, b->c — untouched
+  });
+
+  it('refuses an event between two members of a sequence frame', () => {
+    const A: EventRef = { ...blankEvent('A'), id: 'a' };
+    const B: EventRef = { ...blankEvent('B'), id: 'b' };
+    const C: EventRef = { ...blankEvent('C'), id: 'c' };
+    const doc = {
+      ...emptyDocument(),
+      chain: group([
+        { kind: 'seq' as const, left: seq(e(A), e(B)), right: e(C) },
+      ]),
+    };
+
+    const { refused, doc: next } = removeFromGroup(doc, B.id);
+    expect(refused).toMatch(/between two members/);
+    expect(next).toBe(doc);
   });
 
   it('re-parses to itself after the splice', () => {

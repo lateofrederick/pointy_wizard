@@ -682,6 +682,34 @@ Node ids (3:2) open in Figma via ?node-id=3-2
       "Remove from { Extract, Transform }" → frame remains around
       Extract, wires Extract → Transform → Load, source reads
       `{ Extract } / -> Transform / -> Load`. 384 green, gate clean.
+[x] Follow-up — "when you ungroup events, the connections should not be
+      messed up, they should stay as they are": reproduced three ways in a
+      real browser — members rejoined in WRAP order (wrap the second event,
+      add the first, ungroup → a backwards Transform → Extract wire), and
+      source-authored fans (X -> { A, B } -> Y) collapsing to a sequence,
+      two wires gone, one invented. The root of it: the frame IS what draws
+      a multi-member group's fan, so ungrouping must either rewire or
+      refuse — asked, and the owner chose WIRING-NEUTRAL FRAMES: a frame is
+      a folder, not a fan. addToGroup now merges an event wired to the
+      frame's edge into its sequence (`{ Extract } -> Transform` plus add
+      gives `{ Extract -> Transform }`) and every wire reads the same
+      before and after; anything else refuses with the rule (fan frames;
+      events not wired to the frame's edge — addToGroupRefusal feeds the
+      menu's greyed rows). ungroup dissolves a single-member frame of any
+      shape — `{ A -> B }` included — with the wires untouched, and
+      refuses a true multi-member fan ("Remove members one by one
+      instead"), since nothing else in the language can hold that fan.
+      removeFromGroup re-enters the event on its WIRED side — exit-side
+      events after the frame, entry-side before it — and refuses an event
+      sitting between two members of a sequence frame; its row now keys on
+      the frame's event count, so composite members qualify. Underneath,
+      spliceReplace flattens seq replacements into the spine (the fold
+      stays canonical, so emit → parse → emit holds for `{ A -> B }`
+      dissolves), with flattenSpine/spineOf extracted for the adjacency
+      checks. Verified live: wrap + add + ungroup and the reversed-order
+      variant leave the edge list byte-identical; a fan frame greys
+      Ungroup and keeps its four wires; remove on the merged frame keeps
+      every wire. 390 green, gate clean.
 
 
 == UNDESIGNED — needs design before planning ==                              §11

@@ -827,21 +827,92 @@ export function ungroup(doc: PointyDocument, eventId: string): StructuralResult 
 }
 
 /**
- * Move an event into `{ }` — how a group grows past one member.
+ * Move an event into `{ }` — how a frame grows past one event, without
+ * moving a wire.
  *
  * `viaMemberId` identifies the target the way ungroup identifies its group:
  * through an event that lives inside it. Groups are structural and carry no
  * id of their own, and the menu already speaks member names ("Add to
  * { A, B }").
  *
- * The move is a splice, not a copy: the event leaves its old position and
- * its neighbours join up — the same collapse rules removeEvent uses — then
- * the wires re-derive from the new chain, so the moved event starts with
- * the group's fan-in and ends with its fan-out. A branch head moves WHOLE,
- * paths attached, because delete already refuses to separate them. What
- * comes out parses back: a group member is a sequence (`{ A -> B, C }`),
- * so anything extractable is insertable.
+ * The join is WIRING-NEUTRAL, the frame being a folder rather than a fan:
+ * an event wired to the frame's edge merges into its sequence —
+ * `{ Extract } -> Transform` plus add gives `{ Extract -> Transform }` —
+ * and every wire reads the same before and after. addToGroupRefusal states
+ * the two rules the canvas greys the row with: a frame whose members fan
+ * (source-authored `{ A, B }`) cannot take anyone without rewiring, and
+ * neither can an event that is not wired to the frame's edge. A branch head
+ * at the frame's exit moves WHOLE, paths attached, because delete already
+ * refuses to separate them.
  */
+/**
+ * Where an event could join a frame without moving a wire: directly after
+ * it (the frame feeds it) or directly before (it feeds the frame), judged on
+ * the spine units that hold the frame. A branch whose HEAD is the event
+ * counts on the after side — branches move whole. Null when joining would
+ * rewire the pipeline.
+ */
+function adjacencySide(
+  chain: Chain,
+  target: Chain & { kind: 'group' },
+  eventId: string,
+): 'after' | 'before' | null {
+  const spine = spineOf(chain, target);
+  if (!spine) return null;
+  const after = spine.index + 1 < spine.units.length ? spine.units[spine.index + 1] : null;
+  const before = spine.index > 0 ? spine.units[spine.index - 1] : null;
+  const isBranchHead = (n: Chain): boolean => n.kind === 'branch' && n.on.id === eventId;
+  const isEvent = (n: Chain): boolean => n.kind === 'event' && n.ref.id === eventId;
+
+  if (
+    after &&
+    (isEvent(after) ||
+      isBranchHead(after) ||
+      ((after.kind === 'seq' || after.kind === 'pipe') &&
+        entries(after).length === 1 &&
+        entries(after)[0] === eventId))
+  ) {
+    return 'after';
+  }
+  if (
+    before &&
+    (isEvent(before) ||
+      ((before.kind === 'seq' || before.kind === 'pipe') &&
+        exits(before).length === 1 &&
+        exits(before)[0] === eventId))
+  ) {
+    return 'before';
+  }
+  return null;
+}
+
+/**
+ * Why this event cannot join this frame without moving a wire — the
+ * event-side facts and the frame-side facts in one sentence each, shared by
+ * addToGroup (which enforces them) and the menu (which greys the row and
+ * prints the same sentence). A frame keeps its wiring, so the only events
+ * that can join are the ones already wired to its edge.
+ */
+export function addToGroupRefusal(
+  doc: PointyDocument,
+  eventId: string,
+  viaMemberId: string,
+): string | null {
+  const eventSide = moveIntoGroupRefusal(doc, eventId);
+  if (eventSide) return eventSide;
+  if (!doc.chain) return 'Nothing to add to.';
+
+  const target = findOwningGroup(doc.chain, viaMemberId);
+  if (!target) return 'That group is gone.';
+  if (target.members.length > 1) {
+    return 'Its members fan out of the frame — joining it would rewire the pipeline.';
+  }
+  if (!adjacencySide(doc.chain, target, eventId)) {
+    return 'Only an event the frame directly feeds — or is directly fed by — can join without rewiring the pipeline.';
+  }
+  return null;
+}
+
 export function addToGroup(
   doc: PointyDocument,
   eventId: string,
@@ -855,8 +926,18 @@ export function addToGroup(
   const owner = findOwningGroup(doc.chain, eventId);
   if (owner === target) return { doc, refused: 'Already in that group.' };
 
-  const refusal = moveIntoGroupRefusal(doc, eventId);
+  const refusal = addToGroupRefusal(doc, eventId, viaMemberId);
   if (refusal) return { doc, refused: refusal };
+
+  /**
+   * Wiring-neutral join: the event merges into the frame's sequence —
+   * `{ Extract } -> Transform` plus add gives `{ Extract -> Transform }` —
+   * so every wire reads the same before and after. The frame is a folder,
+   * not a fan; adjacencySide has already ruled out anything that would
+   * rewire.
+   */
+  const side = adjacencySide(doc.chain, target, eventId);
+  if (!side) return { doc, refused: 'Joining would rewire the pipeline.' };
 
   // What moves: the event leaf — or the whole branch when the event IS the
   // head (branches are units; a head without its paths is not a thing).
@@ -866,14 +947,6 @@ export function addToGroup(
       (n.kind === 'branch' && n.on.id === eventId),
   );
   if (!moving) return { doc, refused: 'That event is not in the chain.' };
-
-  // A branch can contain the very group it is being added to (wrap an event
-  // inside a branch, then try to add the head). Extracting the branch would
-  // take the group with it, so the insert would land on a subtree that no
-  // longer exists. Refuse rather than lose the group.
-  if (subtreeHasEvent(moving, viaMemberId)) {
-    return { doc, refused: 'That group is inside the event you are moving.' };
-  }
 
   const rest = pruneSubtree(doc.chain, (n) => n === moving);
   if (!rest) return { doc, refused: 'The move would leave nothing behind.' };
@@ -885,9 +958,13 @@ export function addToGroup(
   const target2 = findOwningGroup(rest, viaMemberId);
   if (!target2) return { doc, refused: 'That group is gone.' };
 
+  const merged: Chain =
+    side === 'after'
+      ? { kind: 'seq', left: target2.members[0], right: moving }
+      : { kind: 'seq', left: moving, right: target2.members[0] };
   const chain = replaceSubtree(rest, (n) => n === target2, {
     ...target2,
-    members: [...target2.members, moving],
+    members: [merged],
   });
   return { doc: { ...doc, chain }, focusId: eventId };
 }
@@ -897,23 +974,25 @@ export function addToGroup(
  * single "Add to { A }".
  *
  * The frame stays: the group keeps its remaining members, its attributes and
- * its place in the chain, and the removed event is spliced into the chain
- * right after it — the spine re-folds left-associated the way the parser
- * reads a chain, so the wires re-derive with the event continuing out of
- * the frame and emit → parse → emit holds. Attributes are no obstacle,
- * unlike ungroup: they are directives about the boundary, and the boundary
- * stays. What leaves is the event leaf — or the whole branch when the event
- * is a branch head, since delete refuses to separate those — found anywhere
- * in the group's subtree, so a leaf inside a source-authored composite
- * member (`{ A -> B, C }`) leaves on its own and the member collapses around
- * it by the same rules removeEvent applies.
+ * its place in the chain, and the removed event rejoins the chain beside it
+ * — after the frame when it was the frame's exit-side event, before it when
+ * it sat at the entry side — the same side it was wired on, so the wires
+ * read the same before and after. Attributes are no obstacle, unlike
+ * ungroup: they are directives about the boundary, and the boundary stays.
+ * What leaves is the event leaf — or the whole branch when the event is a
+ * branch head, since delete refuses to separate those — found anywhere in
+ * the group's subtree, so a leaf inside a composite member (`{ A -> B, C }`)
+ * leaves on its own and the member collapses around it by the same rules
+ * removeEvent applies. An event that sits BETWEEN two members of a sequence
+ * frame has no wire-neutral exit — either neighbour would rewire — so it
+ * refuses, the way every structural action states its rule.
  */
 export function removeFromGroup(doc: PointyDocument, eventId: string): StructuralResult {
   if (!doc.chain) return { doc, refused: 'Nothing to remove from.' };
 
   const group = findOwningGroup(doc.chain, eventId);
   if (!group) return { doc, refused: 'This event is not in a group.' };
-  if (group.members.length < 2) {
+  if (events(group).length < 2) {
     return { doc, refused: 'It is the only member — ungroup instead.' };
   }
 
@@ -924,6 +1003,35 @@ export function removeFromGroup(doc: PointyDocument, eventId: string): Structura
   );
   if (!moving) return { doc, refused: 'That event is not in the group.' };
 
+  // Which side of the frame the event re-enters the chain on: the exit-side
+  // event of a sequence member leaves after the frame, everything else
+  // before it — the side it was wired on. A direct member of a fan frame has
+  // both sides wired (the fan is the frame) and leaves after, as it always
+  // has; the fan collapses either way.
+  const directMember = group.members.some(
+    (m) =>
+      (m.kind === 'event' && m.ref.id === eventId) ||
+      (m.kind === 'branch' && m.on.id === eventId),
+  );
+  const host = group.members.find((m) => subtreeHasEvent(m, eventId));
+  const exitsLast =
+    host &&
+    (host.kind === 'seq' || host.kind === 'pipe') &&
+    exits(host).length === 1 &&
+    exits(host)[0] === eventId;
+  const entriesFirst =
+    host &&
+    (host.kind === 'seq' || host.kind === 'pipe') &&
+    entries(host).length === 1 &&
+    entries(host)[0] === eventId;
+  if (host && (host.kind === 'seq' || host.kind === 'pipe') && !exitsLast && !entriesFirst) {
+    return {
+      doc,
+      refused:
+        'It sits between two members of the frame — removing it would rewire them. Remove the frame with Ungroup instead.',
+    };
+  }
+
   const members = group.members
     .map((m) => pruneSubtree(m, (n) => n === moving))
     .filter((m): m is Chain => m !== null);
@@ -931,8 +1039,12 @@ export function removeFromGroup(doc: PointyDocument, eventId: string): Structura
     return { doc, refused: 'The frame would go with it — ungroup instead.' };
   }
 
-  // The frame stays where it was; the event continues right after it.
-  const chain = spliceReplace(doc.chain, group, [{ ...group, members }, moving]);
+  // The frame stays where it was; the event rejoins on its wired side.
+  const frame: Chain = { ...group, members };
+  const chain =
+    directMember || exitsLast
+      ? spliceReplace(doc.chain, group, [frame, moving])
+      : spliceReplace(doc.chain, group, [moving, frame]);
   if (!chain) return { doc, refused: 'That group is gone.' };
   return { doc: { ...doc, chain }, focusId: eventId };
 }
@@ -983,6 +1095,9 @@ export function ungroupRefusalForGroup(group: Chain & { kind: 'group' }): string
   if (group.attributes.length > 0) {
     return 'This group carries attributes — unwrapping it would drop them. Remove the attributes first.';
   }
+  if (group.members.length > 1) {
+    return `A { } with ${group.members.length} members draws their wires as a fan — unwrapping it would rewire the pipeline. Remove members one by one instead.`;
+  }
   return null;
 }
 
@@ -1002,15 +1117,16 @@ export function ungroupStatus(
 
 /**
  * What the canvas needs for the "Remove from { … }" row: the owning group
- * named by its members, when this event can leave on its own — a group of
- * two or more, since a lone member is exactly what Ungroup dissolves. Null
- * when the row has nothing to offer.
+ * named by its events, when this event can leave on its own — a frame
+ * holding two or more events, since a lone member is exactly what Ungroup
+ * dissolves. Null when the row has nothing to offer.
  */
 export function removeFromGroupLabel(chain: Chain | null, eventId: string): string | null {
   if (!chain) return null;
   const group = findOwningGroup(chain, eventId);
-  if (!group || group.members.length < 2) return null;
+  if (!group) return null;
   const names = group.members.flatMap((m) => events(m).map((r) => r.name));
+  if (names.length < 2) return null;
   return `{ ${names.slice(0, 2).join(', ')}${names.length > 2 ? ', …' : ''} }`;
 }
 
@@ -1112,6 +1228,67 @@ function replaceSubtree(
 }
 
 /**
+ * Flatten a seq/pipe spine into its units in order, `ops[i]` the join
+ * between unit i and i+1. A non-spine chain is a single unit.
+ */
+function flattenSpine(
+  chain: Chain,
+): { units: Chain[]; ops: ('seq' | 'pipe')[] } {
+  const units: Chain[] = [];
+  const ops: ('seq' | 'pipe')[] = [];
+  const walk = (n: Chain): void => {
+    if (n.kind === 'seq' || n.kind === 'pipe') {
+      walk(n.left);
+      ops.push(n.kind);
+      walk(n.right);
+    } else {
+      units.push(n);
+    }
+  };
+  walk(chain);
+  return { units, ops };
+}
+
+/**
+ * The spine units that hold `target`, with its index — searching through
+ * group/parallel members and branch bodies, since a frame may sit nested.
+ * Null when the target is not in this chain.
+ */
+function spineOf(
+  chain: Chain,
+  target: Chain,
+): { units: Chain[]; ops: ('seq' | 'pipe')[]; index: number } | null {
+  if (chain === target) return { units: [chain], ops: [], index: 0 };
+  if (chain.kind === 'seq' || chain.kind === 'pipe') {
+    const { units, ops } = flattenSpine(chain);
+    const index = units.indexOf(target);
+    if (index !== -1) return { units, ops, index };
+    for (const unit of units) {
+      const found = spineOf(unit, target);
+      if (found) return found;
+    }
+    return null;
+  }
+  switch (chain.kind) {
+    case 'group':
+    case 'parallel':
+      for (const member of chain.members) {
+        const found = spineOf(member, target);
+        if (found) return found;
+      }
+      return null;
+    case 'branch':
+      for (const path of chain.paths) {
+        const found = spineOf(path.body, target);
+        if (found) return found;
+      }
+      return null;
+    case 'event':
+      return null;
+  }
+}
+
+/**
  * Re-fold a run of units into the left-associated spine the parser reads:
  * `A -> B -> C` is `seq(seq(A,B),C)`, and `emit` only round-trips that shape
  * (a right-nested arm renders inline — `-> { A } -> B` — and re-parses as a
@@ -1131,36 +1308,30 @@ function refoldSpine(units: Chain[], ops: ('seq' | 'pipe')[]): Chain {
  * a run out. Swapping a node for a `seq` in place would nest to the right
  * where the parser nests left (see refoldSpine), so the spine holding the
  * target is flattened to its units, the run takes the target's slot, and
- * the whole spine re-folds. Joins the run introduces carry the operator of
- * the join the target had to its successor — one run, one continued op —
- * and fold as `seq` when the target ended the chain. Returns null when the
- * target is not in this chain.
+ * the whole spine re-folds. A run member that is itself a seq/pipe flattens
+ * into the spine too, so the fold stays canonical. Joins the run introduces
+ * carry the operator of the join the target had to its successor — one run,
+ * one continued op — and fold as `seq` when the target ended the chain.
+ * Returns null when the target is not in this chain.
  */
 function spliceReplace(chain: Chain, target: Chain, replacements: Chain[]): Chain | null {
-  if (chain === target) return refoldSpine(replacements, []);
+  if (chain === target) {
+    const run = flattenSpineRun(replacements);
+    return refoldSpine(run.units, run.ops);
+  }
   switch (chain.kind) {
     case 'seq':
     case 'pipe': {
-      const units: Chain[] = [];
-      const ops: ('seq' | 'pipe')[] = [];
-      const flatten = (n: Chain): void => {
-        if (n.kind === 'seq' || n.kind === 'pipe') {
-          flatten(n.left);
-          ops.push(n.kind);
-          flatten(n.right);
-        } else {
-          units.push(n);
-        }
-      };
-      flatten(chain);
+      const { units, ops } = flattenSpine(chain);
       const at = units.indexOf(target);
       if (at !== -1) {
-        units.splice(at, 1, ...replacements);
-        if (replacements.length > 1) {
-          const op = ops[at] ?? 'seq';
-          const filling = replacements.map(() => op);
-          if (at < ops.length) ops.splice(at, 1, ...filling);
-          else ops.push(...filling.slice(1));
+        const run = flattenSpineRun(replacements);
+        units.splice(at, 1, ...run.units);
+        if (at < ops.length) {
+          // the join target had to its successor now leaves the run's end
+          ops.splice(at, 1, ...run.ops, ops[at]);
+        } else {
+          ops.push(...run.ops);
         }
         return refoldSpine(units, ops);
       }
@@ -1199,6 +1370,22 @@ function spliceReplace(chain: Chain, target: Chain, replacements: Chain[]): Chai
     case 'event':
       return null;
   }
+}
+
+/** Flatten a run of replacements into spine units + their internal joins. */
+function flattenSpineRun(replacements: Chain[]): {
+  units: Chain[];
+  ops: ('seq' | 'pipe')[];
+} {
+  const units: Chain[] = [];
+  const ops: ('seq' | 'pipe')[] = [];
+  for (const replacement of replacements) {
+    const { units: runUnits, ops: runOps } = flattenSpine(replacement);
+    if (units.length > 0) ops.push('seq');
+    units.push(...runUnits);
+    ops.push(...runOps);
+  }
+  return { units, ops };
 }
 
 /**

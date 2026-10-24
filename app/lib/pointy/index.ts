@@ -39,6 +39,7 @@ export {
   removeFromGroup,
   removeFromGroupLabel,
   moveIntoGroupRefusal,
+  addToGroupRefusal,
   groupHandle,
   convertToBranch,
   addBranchPath,
