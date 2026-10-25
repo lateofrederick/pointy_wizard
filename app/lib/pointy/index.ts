@@ -45,10 +45,12 @@ export {
   addBranchPath,
   duplicateEvent,
   attachDefinition,
+  createCustomEvent,
+  eventAvailable,
   setParallel,
   isParallelJoin,
 } from './edit';
-export type { ConnectResult, StructuralResult } from './edit';
+export type { ConnectResult, CustomEventSpec, StructuralResult } from './edit';
 export { wireGeometry, wireMidpoint } from './geometry';
 export { highlight, TOKEN_CLASS } from './highlight';
 export { parse, tryParse, PointyParseError } from './parse';

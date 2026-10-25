@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useState } from 'react';
 import type { EventRef, Expr, PointyDocument, RegistrySource } from '../types/pointy';
-import type { StructuralResult } from '../lib/pointy';
+import type { CustomEventSpec, StructuralResult } from '../lib/pointy';
 import type { Diagnostic } from '../lib/pointy/lint';
 import {
   chainToFlow,
@@ -15,7 +15,7 @@ import {
   newEventId,
   addBranchPath,
   attachDefinition,
-  uniqueBlankEvent,
+  createCustomEvent as createCustomEventOp,
   convertToBranch,
   duplicateEvent,
   removeAttribute,
@@ -320,26 +320,22 @@ export function usePointyDocument(initial: PointyDocument) {
   );
 
   /**
-   * Drop a blank event on the canvas — the palette's footer button.
-   *
-   * There is no cursor to aim at, so it places itself: a free name, and a spot
-   * stepped off every node already there. Pressing it twice used to put the
-   * second event exactly on top of the first, which looked like nothing had
-   * happened.
+   * The New custom event dialog's Create — write the definition file the
+   * scaffold preview showed and stage the event on the canvas, named and
+   * already linked to its Python. `createCustomEvent` is pure; the op owns
+   * the placement grid the palette's old one-click blank used to use.
    */
-  const addBlankEvent = useCallback(() => {
-    let id = '';
-    setDoc((d) => {
-      const ref = uniqueBlankEvent(d);
-      id = ref.id;
-      // A grid, not a diagonal cascade: a card is 200×82, so a small offset
-      // leaves the new event mostly hidden behind the last one.
-      const n = Object.keys(d.layout).length;
-      return stageEvent(d, ref, { x: 90 + (n % 3) * 250, y: 90 + Math.floor(n / 3) * 130 });
-    });
-    setSelectedEventId(id);
-    return id;
-  }, [setDoc]);
+  const createEvent = useCallback(
+    (spec: CustomEventSpec) => {
+      // The id is minted here, not fished out of the setDoc updater: React
+      // only runs updaters eagerly sometimes, and the selection must not
+      // depend on which time this is.
+      const id = newEventId();
+      setDoc((d) => createCustomEventOp(d, spec, id).doc);
+      setSelectedEventId(id);
+    },
+    [setDoc],
+  );
 
   /* Pipeline-level edits — screen 13. These change the file, not a node. */
 
@@ -446,7 +442,7 @@ export function usePointyDocument(initial: PointyDocument) {
     addBranch,
     duplicate,
     addDefinition,
-    addBlankEvent,
+    createCustomEvent: createEvent,
     undo,
     redo,
     canUndo: past.length > 0,

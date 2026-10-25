@@ -7,6 +7,7 @@ import type {
   PointyDocument,
 } from '../../types/pointy';
 import { entries, events, exits, mapEvents, nodes } from './walk';
+import { scaffoldFor, type TemplateId } from '../definition/scaffolds';
 
 /**
  * Chain surgery — the authoring operations.
@@ -1579,27 +1580,11 @@ export function attachDefinition(doc: PointyDocument, eventId: string): Structur
       ...patchRef(doc, eventId, (r) => ({ ...r, definitionId: filename })),
       definitions: {
         ...doc.definitions,
-        [filename]: { filename, source: definitionStub(ref.name) },
+        [filename]: { filename, source: scaffoldFor('blank', ref.name) },
       },
     },
     focusId: eventId,
   };
-}
-
-function definitionStub(name: string): string {
-  return `from volnux import EventBase
-
-
-class ${name}(EventBase):
-    """Return (ok, result). The second value is the RESULT, not a descriptor.
-
-    For anything beyond success and failure, call
-    self.goto(descriptor, ok, result) with an integer 0-9.
-    """
-
-    async def process(self, *args, **kwargs):
-        return True, kwargs
-`;
 }
 
 function snake(name: string): string {
@@ -1610,6 +1595,90 @@ function snake(name: string): string {
       .toLowerCase()
       .replace(/^_+|_+$/g, '') || 'event'
   );
+}
+
+/**
+ * Why this name cannot be the next custom event, or null when it can —
+ * the New custom event dialog's live validation. A name must be a Python
+ * class name in PascalCase (the scaffold declares `class Name(EventBase)`)
+ * and must not collide with an event already in this pipeline, staged or
+ * wired, or with a definition file that already exists.
+ */
+export function eventAvailable(doc: PointyDocument, name: string): string | null {
+  if (!name) return 'Name the event.';
+  if (!/^[A-Z][A-Za-z0-9]+$/.test(name)) return 'Name must be PascalCase, like ClassifyTone.';
+  if (events(doc.chain).some((e) => e.name === name)) {
+    return 'That name is already used in this pipeline.';
+  }
+  if (doc.staged.some((s) => s.name === name)) {
+    return 'That name is already used in this pipeline.';
+  }
+  if (doc.definitions[`${snake(name)}.py`]) {
+    return 'That name is already used in this pipeline.';
+  }
+  return null;
+}
+
+/** Everything the New custom event dialog gathers, as one value. */
+export interface CustomEventSpec {
+  name: string;
+  /** EXTRACT / TRANSFORM / AI & AGENTS — the palette section it files under. */
+  category: string;
+  /** Template-level attribute: `executor=THREADPOOL_EXECUTOR`. */
+  executor: string;
+  /** Class-level directive, written into the scaffold. */
+  resultEvaluation: string;
+  /** Numeric retry must be >= 2 when set; anything less means off. */
+  retry?: number;
+  template: TemplateId;
+  placeOnCanvas: boolean;
+}
+
+/**
+ * The dialog's Create: write the definition file the scaffold preview showed
+ * and, when asked, stage the event on the canvas — named, attributed and
+ * already linked to its file, so the first click on it opens real Python.
+ *
+ * `eventAvailable` has vetted the name by the time this runs; the op is pure
+ * and trusts its caller the way the other authoring ops do.
+ */
+export function createCustomEvent(
+  doc: PointyDocument,
+  spec: CustomEventSpec,
+  id: string = newEventId(),
+): { doc: PointyDocument; id: string } {
+  const filename = `${snake(spec.name)}.py`;
+  const ref: EventRef = {
+    id,
+    name: spec.name,
+    namespace: 'local',
+    attributes: [{ name: 'executor', value: { kind: 'literal', value: spec.executor } }],
+    retry: spec.retry !== undefined && spec.retry >= 2 ? spec.retry : undefined,
+    category: spec.category,
+    definitionId: filename,
+  };
+
+  const definitions = {
+    ...doc.definitions,
+    [filename]: {
+      filename,
+      source: scaffoldFor(spec.template, spec.name, {
+        resultEvaluation: spec.resultEvaluation,
+      }),
+    },
+  };
+
+  // The same grid the palette's old one-click blank used: cards are 200×82,
+  // so a diagonal cascade would stack them; a 3-wide grid never hides one.
+  // stageEvent's own rule stands: on an empty pipeline the first event
+  // lands in the chain, not in staging — the program needs a first rung.
+  const n = Object.keys(doc.layout).length;
+  const placed = stageEvent({ ...doc, definitions }, ref, {
+    x: 90 + (n % 3) * 250,
+    y: 90 + Math.floor(n / 3) * 130,
+  });
+
+  return { doc: spec.placeOnCanvas ? placed : { ...doc, definitions }, id: ref.id };
 }
 
 function withOffsetFrom(

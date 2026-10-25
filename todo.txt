@@ -710,6 +710,40 @@ Node ids (3:2) open in Figma via ?node-id=3-2
       variant leave the edge list byte-identical; a fan frame greys
       Ungroup and keeps its four wires; remove on the merged frame keeps
       every wire. 390 green, gate clean.
+[x] Follow-up — "the new custom event button does not do what the figma
+      intends: check the section with 'New custom event', it should show a
+      dialog": the button used to drop a blank draft on the canvas; screen
+      "Wizard — New custom event" (17:526, reached live through the
+      figwright MCP over stdio JSON-RPC) is a full dialog. Built as
+      NewEventModal: START FROM — five templates (Blank / Transform /
+      AI Agent / Validator / Notifier) whose scaffolds are one shared
+      source, scaffoldFor in lib/definition/scaffolds.ts, house style in
+      every one (volnux import — lintDefinition rejects a stub without it;
+      the figma's older `from pointy` text would fail lint). IDENTITY —
+      Event name with the live contract (PascalCase, not already wired,
+      staged or filed — eventAvailable), Category (palette section; stored
+      on the ref like definitionId, memory-only, palette wiring is
+      follow-up). EXECUTION — Executor and Result evaluation selects (the
+      app's first real option popovers; PublishModal's only "attempt"),
+      retry stepper with the min-2 error. SCAFFOLD PREVIEW — the exact
+      bytes Create writes, re-derived per keystroke: class name from the
+      field, result_evaluation_strategy is a class-level directive so the
+      select writes it into the FILE, while executor stays a template-level
+      `[...]` attribute on the event; the "what this adds" card derives its
+      emit line and shows the agent template's descriptors 0/1. Footer —
+      contract status, Place on canvas checkbox (default on), Cancel,
+      Create ⌘↵. Create = createCustomEvent op: writes the file, stages
+      the event named/attributed/linked on the old button's placement grid
+      — stageEvent's first-rung rule stands: on an empty pipeline the
+      event roots the chain. attachDefinition now routes through the same
+      scaffoldFor, so one stub serves both paths (byte-identical for
+      blank). One race fixed on the way: the id is minted before setDoc —
+      React runs updaters eagerly only sometimes, and the selection must
+      not depend on which time that is. Verified live, 24/24: dialog opens
+      instead of dropping a card, validation gates Create, preview updates
+      as you type, popovers pick, create stages + links the file, inspector
+      opens on the new event with ATTRIBUTES → executor. 403 green, gate
+      clean.
 
 
 == UNDESIGNED — needs design before planning ==                              §11

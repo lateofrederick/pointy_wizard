@@ -25,6 +25,7 @@ import { Inspector } from './Inspector';
 import { OutputPanel } from './OutputPanel';
 import { Palette, PaletteRail } from './Palette';
 import { PublishModal } from './PublishModal';
+import { NewEventModal } from './NewEventModal';
 import { TopBar } from './TopBar';
 
 /**
@@ -83,6 +84,7 @@ export function AppShell({
   // Screen 11's Publish modal is an inert shell — there is no registry service
   // behind it, so it is open/closed state only and never holds publish data.
   const [publishOpen, setPublishOpen] = useState(false);
+  const [newEventOpen, setNewEventOpen] = useState(false);
 
   /**
    * Shell layout: the registry palette can be tucked away to give the canvas
@@ -347,7 +349,7 @@ export function AppShell({
       <div className="flex min-h-0 flex-1">
         {paletteOpen ? (
           <Palette
-            onNewEvent={store.addBlankEvent}
+            onNewEvent={() => setNewEventOpen(true)}
             onCollapse={() => setPaletteOpen(false)}
           />
         ) : (
@@ -398,6 +400,10 @@ export function AppShell({
           source={store.source}
           onClose={() => setPublishOpen(false)}
         />
+      )}
+
+      {newEventOpen && (
+        <NewEventModal store={store} onClose={() => setNewEventOpen(false)} />
       )}
     </div>
   );

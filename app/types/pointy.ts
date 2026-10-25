@@ -98,6 +98,12 @@ export interface EventRef {
   meta?: MetaSpec;
   /** Key into PointyDocument.definitions. */
   definitionId?: string;
+  /**
+   * Palette section this custom event files itself under (EXTRACT, TRANSFORM,
+   * AI & AGENTS). Memory-only, like definitionId — .pointy has no syntax for
+   * it; it rides the saved document.
+   */
+  category?: string;
 }
 
 export interface BranchPath {
