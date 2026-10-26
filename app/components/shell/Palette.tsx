@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import type { MetaMode, Namespace } from '../../types/pointy';
+import type { Namespace } from '../../types/pointy';
 import { cn } from '../../lib/cn';
 import { Button } from '../ui';
 import { DRAG_MIME, type PaletteDragPayload } from '../canvas/dragPayload';
@@ -42,8 +42,6 @@ interface Category {
   count: number;
   tiles: Tile[];
 }
-
-const META_EVENTS = ['MAP', 'FILTER', 'REDUCE', 'FOREACH', 'FLATMAP', 'FANOUT'];
 
 const CATEGORIES: Category[] = [
   {
@@ -207,34 +205,6 @@ export function Palette({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-[14px] pb-4">
-        <div className="mb-2">
-          <div className="mb-1.5 flex items-center gap-2">
-            <span className="ds-section-label">META EVENTS</span>
-            <span className="font-mono text-[9.4px] text-tertiary">6</span>
-          </div>
-          <div className="grid grid-cols-3 gap-x-2 gap-y-1">
-            {META_EVENTS.map((m) => (
-              <button
-                key={m}
-                type="button"
-                {...dragProps({
-                  name: m,
-                  namespace: 'local',
-                  // Dropping a mode gives an unbound wrapper; the template is
-                  // named in place, like any other draft.
-                  meta: { mode: m as MetaMode, template: 'Template', metaAttributes: [] },
-                })}
-                className="cursor-grab text-left font-mono text-[10px] font-medium text-keyword hover:underline"
-              >
-                {m}
-              </button>
-            ))}
-          </div>
-          <p className="mt-1.5 font-mono text-[9px] text-tertiary">
-            wrap an event · MODE&lt;Template&gt;[attrs]
-          </p>
-        </div>
-
         <BlankTile />
 
         {categories.map((c) => (

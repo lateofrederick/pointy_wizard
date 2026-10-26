@@ -783,6 +783,16 @@ Node ids (3:2) open in Figma via ?node-id=3-2
       implied. Verified live: create unplaced → tile appears under
       AI & AGENTS, search finds it, drag onto the canvas stages a linked
       occurrence, the inspector shows the file. 406 green, gate clean.
+[x] Follow-up — "remove the Meta Events 6 and the 6 items there; the
+      figma has nothing like that": the META EVENTS palette block (MAP,
+      FILTER, REDUCE, FOREACH, FLATMAP, FANOUT + the wrap-an-event hint)
+      was phase-3 mock content the design never asked for — the screens'
+      palette goes search → blank tile → registry categories. Removed the
+      section and the list; MetaMode's palette import went with it (the
+      language-level meta support stays — nothing else referenced the
+      block). Verified live: no META EVENTS anywhere in the palette, the
+      registry sections, blank tile and footer intact. 406 green, gate
+      clean.
 
 
 == UNDESIGNED — needs design before planning ==                              §11
