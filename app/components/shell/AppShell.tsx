@@ -26,6 +26,7 @@ import { OutputPanel } from './OutputPanel';
 import { Palette, PaletteRail } from './Palette';
 import { PublishModal } from './PublishModal';
 import { NewEventModal } from './NewEventModal';
+import { customEventTiles } from '../../lib/pointy';
 import { TopBar } from './TopBar';
 
 /**
@@ -349,6 +350,7 @@ export function AppShell({
       <div className="flex min-h-0 flex-1">
         {paletteOpen ? (
           <Palette
+            customEvents={customEventTiles(store.doc)}
             onNewEvent={() => setNewEventOpen(true)}
             onCollapse={() => setPaletteOpen(false)}
           />

@@ -147,6 +147,12 @@ export interface Directives {
 export interface EventDefinition {
   filename: string;
   source: string;
+  /**
+   * Palette section the event files itself under — set by the New custom event
+   * dialog on the definition (the one record that always exists, placed or
+   * not), so an unplaced event is never invisible: the palette lists it.
+   */
+  category?: string;
 }
 
 export interface PointyDocument {

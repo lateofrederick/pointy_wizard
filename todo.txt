@@ -759,8 +759,30 @@ Node ids (3:2) open in Figma via ?node-id=3-2
       clears the override, so a stale manual edit can never ride along
       under a renamed class. Verified live: Monaco + gutter render in the
       slot, the header tracks the typed name, a manual edit lands in the
-      created file, and the edit made before a template switch is
-      correctly regenerated away. 404 green, gate clean.
+      created file, and the edit made before a template switch is correctly
+      regenerated away. 404 green, gate clean.
+[x] Follow-up — "when I added a custom event and hit submit, nothing
+      appeared, on the canvas or anywhere": reproduced exactly — with
+      Place on canvas unchecked, Create wrote the definition file and
+      NOTHING else: no ref anywhere (not staged, not in the chain), the
+      palette is hardcoded so it couldn't list it, and the problems panel
+      only warns about staged events. The event existed only as a .py in
+      doc.definitions — invisible. The Category field the dialog gathers
+      was pointing at the fix all along: the palette. EventDefinition now
+      carries the category (the one record that always exists, placed or
+      not, so nothing the dialog gathered can be lost by unchecking the
+      box), customEventTiles(doc) derives this file's events from the
+      definitions — name read from the CLASS the source declares (the
+      editor may have renamed it), filename Pascal as the fallback — and
+      the palette files them into their category section next to the
+      registry tiles, meta "AI & Agents · in this file", with an IN THIS
+      FILE section for uncategorized files (Add event definition's). The
+      tiles drag: the payload carries the definitionId and category, so a
+      dropped occurrence lands named, categorized AND linked to its
+      Python — the round trip the design's local sample tile always
+      implied. Verified live: create unplaced → tile appears under
+      AI & AGENTS, search finds it, drag onto the canvas stages a linked
+      occurrence, the inspector shows the file. 406 green, gate clean.
 
 
 == UNDESIGNED — needs design before planning ==                              §11

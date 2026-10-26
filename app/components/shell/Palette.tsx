@@ -5,6 +5,7 @@ import type { MetaMode, Namespace } from '../../types/pointy';
 import { cn } from '../../lib/cn';
 import { Button } from '../ui';
 import { DRAG_MIME, type PaletteDragPayload } from '../canvas/dragPayload';
+import type { CustomEventTile } from '../../lib/pointy';
 
 /** Attach the payload the canvas expects on drop. */
 function dragProps(payload: PaletteDragPayload) {
@@ -31,6 +32,9 @@ interface Tile {
   name: string;
   meta: string;
   namespace: Namespace;
+  /** Custom events carry their definition link into the drag payload. */
+  definitionId?: string;
+  category?: string;
 }
 
 interface Category {
@@ -119,19 +123,64 @@ function PanelToggleButton({
   );
 }
 
+/** `AI & AGENTS` -> `AI & Agents`, the reading form the tile meta shows. */
+function titleCase(section: string): string {
+  return section
+    .toLowerCase()
+    .split(' ')
+    .map((word) =>
+      word === '&' ? word : word.length <= 2 ? word.toUpperCase() : word[0].toUpperCase() + word.slice(1),
+    )
+    .join(' ');
+}
+
 export function Palette({
+  customEvents,
   onNewEvent,
   onCollapse,
 }: {
+  /** This file's custom events — created by the dialog, placed or not. */
+  customEvents: CustomEventTile[];
   onNewEvent?: () => void;
   onCollapse?: () => void;
 }) {
   const [query, setQuery] = useState('');
 
-  const categories = CATEGORIES.map((c) => ({
-    ...c,
-    tiles: c.tiles.filter((t) => t.name.toLowerCase().includes(query.toLowerCase())),
-  })).filter((c) => c.tiles.length > 0 || query === '');
+  /**
+   * Custom events file themselves under their category, next to the registry
+   * tiles — that is what the dialog's Category select is FOR, and it is the
+   * only place an unplaced custom event can be seen from: the definition
+   * exists but nothing else does. Ones with no category (an Add event
+   * definition file, say) fall to their own IN THIS FILE section rather
+   * than being guessed into one.
+   */
+  const localTiles = (tiles: CustomEventTile[]): Tile[] =>
+    tiles.map((event) => ({
+      name: event.name,
+      meta: event.category
+        ? `${titleCase(event.category)} · in this file`
+        : 'in this file',
+      namespace: 'local' as const,
+      definitionId: event.definitionId,
+      category: event.category,
+    }));
+
+  const uncategorized = customEvents.filter((event) => !event.category);
+
+  const categories = CATEGORIES.map((c) => {
+    const custom = customEvents.filter(
+      (event) => event.category?.toUpperCase() === c.name,
+    );
+    const tiles = [
+      ...localTiles(custom),
+      ...c.tiles.filter((t) => t.name.toLowerCase().includes(query.toLowerCase())),
+    ].filter((t) => t.name.toLowerCase().includes(query.toLowerCase()));
+    return { ...c, tiles, count: c.count + custom.length };
+  }).filter((c) => c.tiles.length > 0 || query === '');
+
+  const inThisFile = localTiles(uncategorized).filter((t) =>
+    t.name.toLowerCase().includes(query.toLowerCase()),
+  );
 
   return (
     <aside className="flex w-[280px] shrink-0 flex-col border-r border-edge bg-bg-surface">
@@ -199,11 +248,28 @@ export function Palette({
             </div>
             <div className="flex flex-col gap-1.5">
               {c.tiles.map((t) => (
-                <PaletteTile key={t.name} tile={t} />
+                <PaletteTile key={`${t.namespace}::${t.name}`} tile={t} />
               ))}
             </div>
           </section>
         ))}
+
+        {inThisFile.length > 0 && (
+          <section className="mt-3">
+            <div className="mb-1.5 flex items-center gap-2">
+              <span aria-hidden className="font-sans text-[8px] text-tertiary">
+                ▼
+              </span>
+              <span className="ds-section-label">IN THIS FILE</span>
+              <span className="font-mono text-[9.4px] text-tertiary">{inThisFile.length}</span>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              {inThisFile.map((t) => (
+                <PaletteTile key={`local::${t.name}`} tile={t} />
+              ))}
+            </div>
+          </section>
+        )}
       </div>
 
       <div className="border-t border-edge p-[14px]">
@@ -239,6 +305,8 @@ function PaletteTile({ tile }: { tile: Tile }) {
         name: tile.name,
         namespace: tile.namespace,
         version: tile.meta.match(/v([\d.]+)/)?.[1],
+        definitionId: tile.definitionId,
+        category: tile.category,
       })}
       className={cn(
         'flex cursor-grab overflow-hidden rounded-[6px] border border-edge-subtle bg-bg-raised',

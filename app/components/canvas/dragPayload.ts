@@ -8,4 +8,8 @@ export interface PaletteDragPayload {
   namespace: Namespace;
   version?: string;
   meta?: MetaSpec;
+  /** A custom event from this file: links the dropped occurrence to its .py. */
+  definitionId?: string;
+  /** The palette section it was filed under, so the occurrence keeps it. */
+  category?: string;
 }

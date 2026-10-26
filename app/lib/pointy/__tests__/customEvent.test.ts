@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { attachDefinition, blankEvent, createCustomEvent, eventAvailable } from '../edit';
+import {
+  attachDefinition,
+  blankEvent,
+  createCustomEvent,
+  customEventTiles,
+  eventAvailable,
+} from '../edit';
 import { scaffoldFor, TEMPLATES } from '../../definition/scaffolds';
 import { emptyDocument } from '../../../types/pointy';
 import type { PointyDocument } from '../../../types/pointy';
@@ -99,6 +105,32 @@ describe('createCustomEvent — what Create writes', () => {
     expect(doc.staged).toHaveLength(0);
     expect(doc.layout).toEqual({});
     expect(Object.keys(doc.definitions)).toEqual(['classify_tone.py']);
+  });
+
+  it('never loses the category: it rides the definition, placed or not', () => {
+    const placed = createCustomEvent(docWithChain(), spec()).doc;
+    const unplaced = createCustomEvent(docWithChain(), spec({ placeOnCanvas: false })).doc;
+    for (const doc of [placed, unplaced]) {
+      expect(doc.definitions['classify_tone.py'].category).toBe('AI & AGENTS');
+    }
+  });
+
+  it('lists itself in the palette: customEventTiles reads the class the source declares', () => {
+    const placed = createCustomEvent(docWithChain(), spec()).doc;
+    expect(customEventTiles(placed)).toEqual([
+      { name: 'ClassifyTone', category: 'AI & AGENTS', definitionId: 'classify_tone.py' },
+    ]);
+
+    // An edited file: the tile follows the renamed class, not the filename.
+    const edited = createCustomEvent(docWithChain(), spec({ source: 'class RenamedGuy(EventBase):\n    pass\n' })).doc;
+    expect(customEventTiles(edited)[0].name).toBe('RenamedGuy');
+
+    // A file with no readable class falls back to the filename's Pascal form.
+    const bare = {
+      ...docWithChain(),
+      definitions: { 'plain_thing.py': { filename: 'plain_thing.py', source: 'print(1)\n' } },
+    };
+    expect(customEventTiles(bare).map((t) => t.name)).toContain('PlainThing');
   });
 
   it('round-trips: the file the preview showed is the file that lands', () => {

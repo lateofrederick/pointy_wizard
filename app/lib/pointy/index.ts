@@ -47,10 +47,11 @@ export {
   attachDefinition,
   createCustomEvent,
   eventAvailable,
+  customEventTiles,
   setParallel,
   isParallelJoin,
 } from './edit';
-export type { ConnectResult, CustomEventSpec, StructuralResult } from './edit';
+export type { ConnectResult, CustomEventSpec, CustomEventTile, StructuralResult } from './edit';
 export { wireGeometry, wireMidpoint } from './geometry';
 export { highlight, TOKEN_CLASS } from './highlight';
 export { parse, tryParse, PointyParseError } from './parse';

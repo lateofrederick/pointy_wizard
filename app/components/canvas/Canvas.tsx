@@ -421,6 +421,8 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
           version: payload.version,
           attributes: [],
           meta: payload.meta,
+          definitionId: payload.definitionId,
+          category: payload.category,
         },
         // Drop point is the cursor; offset so the card is centred under it.
         { x: point.x - NODE_W / 2, y: point.y - NODE_H / 2 },

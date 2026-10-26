@@ -1668,6 +1668,10 @@ export function createCustomEvent(
     ...doc.definitions,
     [filename]: {
       filename,
+      // The category lives on the definition — the one record that always
+      // exists, placed or not — so the palette can list an unplaced event
+      // and nothing the dialog gathered is lost by unchecking the box.
+      category: spec.category,
       source:
         spec.source ??
         scaffoldFor(spec.template, spec.name, { resultEvaluation: spec.resultEvaluation }),
@@ -1685,6 +1689,36 @@ export function createCustomEvent(
   });
 
   return { doc: spec.placeOnCanvas ? placed : { ...doc, definitions }, id: ref.id };
+}
+
+/** One custom event the palette can list: a definition file authored here. */
+export interface CustomEventTile {
+  /** The class name the file declares — what the canvas will run. */
+  name: string;
+  category?: string;
+  definitionId: string;
+}
+
+/**
+ * This file's custom events, for the palette: every definition is an event
+ * someone authored here, placed on the canvas or not. The name reads the
+ * CLASS the source declares (the editor may have renamed it) and falls back
+ * to the filename's Pascal form when the source has no readable class.
+ */
+export function customEventTiles(doc: PointyDocument): CustomEventTile[] {
+  return Object.values(doc.definitions).map((definition) => ({
+    name:
+      /class\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(definition.source)?.[1] ??
+      definition.filename
+        .replace(/\.py$/, '')
+        .split('_')
+        .filter(Boolean)
+        .map((part) => part[0].toUpperCase() + part.slice(1))
+        .join('') ??
+      'NewEvent',
+    category: definition.category,
+    definitionId: definition.filename,
+  }));
 }
 
 function withOffsetFrom(
