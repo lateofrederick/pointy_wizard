@@ -5,6 +5,7 @@ import { cn } from '../../lib/cn';
 import { eventAvailable } from '../../lib/pointy';
 import { scaffoldFor, TEMPLATES, type TemplateId } from '../../lib/definition/scaffolds';
 import type { PointyDocumentStore } from '../../hooks/usePointyDocument';
+import { DefinitionEditor } from '../editor/DefinitionEditor';
 import { Button } from '../ui/Button';
 import { Field } from '../ui/Field';
 
@@ -53,11 +54,19 @@ export function NewEventModal({ store, onClose }: { store: PointyDocumentStore; 
   // The preview class name falls back while the field is empty, so the
   // scaffold reads as an example, never as broken code.
   const className = valid ? name : 'NewEvent';
-  const scaffold = useMemo(
+
+  // The scaffold regenerates while the form drives it; edits made after the
+  // form settles are the editor's to keep. Any form change clears the
+  // override, so the derivation and the editor never disagree.
+  const generated = useMemo(
     () => scaffoldFor(template, className, { resultEvaluation }),
     [template, className, resultEvaluation],
   );
-  const codeLines = scaffold.trimEnd().split('\n');
+  const [override, setOverride] = useState<string | null>(null);
+  useEffect(() => {
+    setOverride(null);
+  }, [generated]);
+  const previewSource = override ?? generated;
   const filename = previewFilename(name);
 
   const create = () => {
@@ -70,6 +79,7 @@ export function NewEventModal({ store, onClose }: { store: PointyDocumentStore; 
       retry: retry >= 2 ? retry : undefined,
       template,
       placeOnCanvas,
+      source: previewSource,
     });
     onClose();
   };
@@ -233,23 +243,23 @@ export function NewEventModal({ store, onClose }: { store: PointyDocumentStore; 
               <span className="font-sans text-[9.5px] text-tertiary">updates as you type</span>
             </div>
             <div className="h-2.5" />
-            <div className="overflow-hidden rounded-[8px] border border-edge bg-bg-sunken">
-              <div className="flex items-center gap-1.5 border-b border-edge px-2.5 py-1.5">
-                <span className="font-mono text-[9.4px] text-tertiary">{'{}'}</span>
-                <span className="font-mono text-[9.6px] text-secondary">{filename}</span>
-                <span className="flex-1" />
-                <span className="font-mono text-[9px] text-tertiary">
-                  {codeLines.length} lines · new file
-                </span>
-              </div>
-              <div className="flex gap-2.5 p-2.5">
-                <span className="shrink-0 select-none text-right font-mono text-[10px] leading-4 text-tertiary">
-                  {codeLines.map((_, i) => `${i + 1}\n`).join('')}
-                </span>
-                <pre className="min-w-0 flex-1 overflow-x-auto font-mono text-[10px] leading-4 text-code">
-                  {scaffold.trimEnd()}
-                </pre>
-              </div>
+            {/**
+              The preview IS the editor — the same Monaco DefinitionEditor the
+              Definition tab runs, not a mock of one: a hand-drawn gutter and
+              code column drift out of alignment the moment a line wraps or
+              the panel scrolls, and a read-only look lied about being able to
+              touch the code. What sits in this editor is what Create writes;
+              the scaffold regenerates while the form drives it (the header
+              note), and edits made after the form settles are kept — they
+              ride to the file as `source`.
+            */}
+            <div className="flex h-[283px] min-h-0 flex-col overflow-hidden rounded-[8px] border border-edge bg-bg-sunken">
+              <DefinitionEditor
+                filename={filename}
+                source={previewSource}
+                eventName={valid ? name : undefined}
+                onChange={(next) => setOverride(next)}
+              />
             </div>
             <div className="h-3" />
             <span className="ds-section-label">WHAT THIS ADDS</span>

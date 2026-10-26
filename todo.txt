@@ -744,6 +744,23 @@ Node ids (3:2) open in Figma via ?node-id=3-2
       as you type, popovers pick, create stages + links the file, inspector
       opens on the new event with ATTRIBUTES → executor. 403 green, gate
       clean.
+[x] Follow-up — "the scaffold preview should be an editor, not what you
+      have there which is misaligned with texts and everything": the
+      hand-drawn gutter + <pre> column drifted out of alignment the
+      moment a line wrapped or the panel scrolled, and looked like code
+      without being code. The preview is now the SAME Monaco
+      DefinitionEditor the Definition tab runs — real gutter, the app's
+      pointy theme, python tokens, and the live lint squiggles (the name
+      field feeds the identity check, so a class name that stops matching
+      the event squiggles before Create, not after). It is EDITABLE, and
+      that is the point: what sits in the editor is what Create writes
+      (spec.source rides alongside the scaffold), while the scaffold
+      still regenerates while the form drives it — any form change
+      clears the override, so a stale manual edit can never ride along
+      under a renamed class. Verified live: Monaco + gutter render in the
+      slot, the header tracks the typed name, a manual edit lands in the
+      created file, and the edit made before a template switch is
+      correctly regenerated away. 404 green, gate clean.
 
 
 == UNDESIGNED — needs design before planning ==                              §11

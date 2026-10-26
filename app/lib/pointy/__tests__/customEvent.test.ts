@@ -109,6 +109,15 @@ describe('createCustomEvent — what Create writes', () => {
       }),
     );
   });
+
+  it('an edited scaffold is what lands — the preview is the editor', () => {
+    const { doc } = createCustomEvent(
+      docWithChain(),
+      spec({ source: 'from volnux import EventBase\n\nclass ClassifyTone(EventBase):\n    pass\n' }),
+    );
+    expect(doc.definitions['classify_tone.py'].source).toContain('class ClassifyTone(EventBase):');
+    expect(doc.definitions['classify_tone.py'].source).not.toContain('result_evaluation_strategy');
+  });
 });
 
 describe('scaffoldFor — the five START FROM templates', () => {

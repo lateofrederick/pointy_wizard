@@ -1632,6 +1632,12 @@ export interface CustomEventSpec {
   retry?: number;
   template: TemplateId;
   placeOnCanvas: boolean;
+  /**
+   * The editor's content when the user touched it — the preview IS the
+   * editor, so Create writes what it holds. Falls back to the scaffold the
+   * form derives.
+   */
+  source?: string;
 }
 
 /**
@@ -1662,9 +1668,9 @@ export function createCustomEvent(
     ...doc.definitions,
     [filename]: {
       filename,
-      source: scaffoldFor(spec.template, spec.name, {
-        resultEvaluation: spec.resultEvaluation,
-      }),
+      source:
+        spec.source ??
+        scaffoldFor(spec.template, spec.name, { resultEvaluation: spec.resultEvaluation }),
     },
   };
 
