@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Namespace } from '../../types/pointy';
+import { api, type EventHubPackage } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { Button } from '../ui';
 import { DRAG_MIME, type PaletteDragPayload } from '../canvas/dragPayload';
@@ -143,6 +144,29 @@ export function Palette({
   onCollapse?: () => void;
 }) {
   const [query, setQuery] = useState('');
+  const [livePackages, setLivePackages] = useState<EventHubPackage[] | null>(null);
+
+  // Fetch live EventHub packages when the Go backend is connected; silently
+  // fall back to built-in catalog tiles when running standalone/offline.
+  useEffect(() => {
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      api
+        .eventHubPackages(query.trim() ? { q: query.trim(), limit: 50 } : { limit: 50 })
+        .then(({ packages }) => {
+          if (!cancelled && Array.isArray(packages) && packages.length > 0) {
+            setLivePackages(packages);
+          }
+        })
+        .catch(() => {
+          /* backend offline or not configured — keep fallback tiles */
+        });
+    }, query ? 220 : 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [query]);
 
   /**
    * Custom events file themselves under their category, next to the registry
@@ -163,9 +187,13 @@ export function Palette({
       category: event.category,
     }));
 
+  const baseCategories: Category[] = livePackages
+    ? groupLivePackages(livePackages)
+    : CATEGORIES;
+
   const uncategorized = customEvents.filter((event) => !event.category);
 
-  const categories = CATEGORIES.map((c) => {
+  const categories = baseCategories.map((c) => {
     const custom = customEvents.filter(
       (event) => event.category?.toUpperCase() === c.name,
     );
@@ -176,6 +204,8 @@ export function Palette({
     return { ...c, tiles, count: c.count + custom.length };
   }).filter((c) => c.tiles.length > 0 || query === '');
 
+  const totalCount = livePackages ? livePackages.length : 32;
+
   const inThisFile = localTiles(uncategorized).filter((t) =>
     t.name.toLowerCase().includes(query.toLowerCase()),
   );
@@ -184,7 +214,12 @@ export function Palette({
     <aside className="flex w-[280px] shrink-0 flex-col border-r border-edge bg-bg-surface">
       <div className="flex items-center gap-2 px-[14px] pt-[18px] pb-3">
         <span className="ds-section-label">EVENTHUB REGISTRY</span>
-        <span className="font-mono text-[9.4px] text-tertiary">32</span>
+        <span className="font-mono text-[9.4px] text-tertiary">{totalCount}</span>
+        {livePackages && (
+          <span className="rounded-[3px] border border-keyword/30 bg-keyword-tint px-1.5 py-px font-mono text-[8px] font-medium text-keyword">
+            live
+          </span>
+        )}
         <span className="flex-1" />
         {onCollapse && <PanelToggleButton collapsed={false} onClick={onCollapse} />}
       </div>
@@ -308,6 +343,25 @@ function PaletteTile({ tile }: { tile: Tile }) {
       </div>
     </div>
   );
+}
+
+function groupLivePackages(packages: EventHubPackage[]): Category[] {
+  const byCat = new Map<string, Tile[]>();
+  for (const pkg of packages) {
+    const cat = (pkg.category || 'TRANSFORM').toUpperCase();
+    const list = byCat.get(cat) ?? [];
+    list.push({
+      name: pkg.name,
+      meta: `${titleCase(cat)} · v${pkg.version}`,
+      namespace: 'hub',
+    });
+    byCat.set(cat, list);
+  }
+  return Array.from(byCat.entries()).map(([name, tiles]) => ({
+    name,
+    count: tiles.length,
+    tiles,
+  }));
 }
 
 function BlankTile() {

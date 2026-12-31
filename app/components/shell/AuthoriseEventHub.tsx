@@ -1,7 +1,14 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { api, ApiError, type GrantScope, type GrantView } from '../../lib/api';
+import {
+  api,
+  ApiError,
+  type EventHubAuthStart,
+  type EventHubConnection,
+  type GrantScope,
+  type GrantView,
+} from '../../lib/api';
 import { GRANT_SCOPES } from '../../lib/constants';
 import { cn } from '../../lib/cn';
 import { Button, Chip, SectionHeader, Toggle } from '../ui';
@@ -62,6 +69,9 @@ export function AuthoriseEventHub({
 }) {
   const [scopes, setScopes] = useState<GrantScope[]>(existing?.scopes ?? ['read', 'publish']);
   const [account, setAccount] = useState<string | null>(null);
+  const [ehConnection, setEhConnection] = useState<EventHubConnection | null>(null);
+  const [deviceAuth, setDeviceAuth] = useState<EventHubAuthStart | null>(null);
+  const [polling, setPolling] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -70,7 +80,67 @@ export function AuthoriseEventHub({
       .session()
       .then(({ user }) => setAccount(user?.email ?? null))
       .catch(() => setAccount(null));
+    api
+      .eventHubConnection()
+      .then(({ connection }) => setEhConnection(connection))
+      .catch(() => setEhConnection(null));
   }, []);
+
+  // Poll EventHub device-code authorization until approved, denied, or expired.
+  useEffect(() => {
+    if (!deviceAuth || !polling) return;
+    let active = true;
+    const ms = Math.max(2000, (deviceAuth.interval || 3) * 1000);
+    const id = window.setInterval(async () => {
+      try {
+        const res = await api.eventHubAuthPoll(deviceAuth.sessionId);
+        if (!active) return;
+        if (res.status === 'approved' && res.connection) {
+          setEhConnection(res.connection);
+          setDeviceAuth(null);
+          setPolling(false);
+        } else if (res.status === 'denied' || res.status === 'expired') {
+          setError(`EventHub authorisation ${res.status}. Try again.`);
+          setDeviceAuth(null);
+          setPolling(false);
+        }
+      } catch {
+        /* keep polling until timeout or user cancels */
+      }
+    }, ms);
+    return () => {
+      active = false;
+      window.clearInterval(id);
+    };
+  }, [deviceAuth, polling]);
+
+  async function startDeviceConnect() {
+    setError(null);
+    setBusy(true);
+    try {
+      const started = await api.eventHubAuthStart(scopes);
+      setDeviceAuth(started);
+      setPolling(true);
+    } catch (e) {
+      setError(
+        e instanceof ApiError
+          ? e.message
+          : 'Could not start EventHub browser authorisation.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function disconnectEventHub() {
+    setError(null);
+    try {
+      await api.eventHubDisconnect();
+      setEhConnection({ connected: false });
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not disconnect EventHub.');
+    }
+  }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -127,13 +197,54 @@ export function AuthoriseEventHub({
 
         <div className="shrink-0 border-b border-edge px-[22px] py-4">
           <SectionHeader>AUTHORISE AS</SectionHeader>
-          <div className="mt-2.5 rounded-[7px] border border-edge-strong bg-bg-raised px-3 py-2.5">
-            <p className="font-sans text-[12.5px] text-primary">{account ?? '…'}</p>
-            <p className="mt-0.5 font-sans text-[9.5px] text-tertiary">
-              Your Pointy Wizard account. There are no organisations yet, so this grant is
-              yours alone.
-            </p>
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3 rounded-[7px] border border-edge-strong bg-bg-raised px-3 py-2.5">
+            <div>
+              <p className="font-sans text-[12.5px] text-primary">
+                {ehConnection?.connected
+                  ? `${ehConnection.username || ehConnection.email} (EventHub)`
+                  : (account ?? '…')}
+              </p>
+              <p className="mt-0.5 font-sans text-[9.5px] text-tertiary">
+                {ehConnection?.connected
+                  ? `Connected via EventHub · scopes: ${(ehConnection.scopes ?? []).join(', ')}`
+                  : 'Your Pointy Wizard account. Connect EventHub below to authorise live registry access.'}
+              </p>
+            </div>
+            {ehConnection?.connected ? (
+              <Button kind="secondary" onClick={disconnectEventHub}>
+                Disconnect EventHub
+              </Button>
+            ) : (
+              <Button kind="secondary" onClick={startDeviceConnect} disabled={busy || polling}>
+                {polling ? 'Waiting for approval…' : 'Connect EventHub in browser ↗'}
+              </Button>
+            )}
           </div>
+
+          {deviceAuth && (
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3 rounded-[7px] border border-edge bg-bg-sunken px-3 py-2.5">
+              <div>
+                <p className="font-sans text-[10.5px] text-secondary">
+                  Approve code{' '}
+                  <span className="rounded-[4px] border border-edge bg-bg-raised px-1.5 py-0.5 font-mono text-[11px] font-medium text-primary">
+                    {deviceAuth.userCode}
+                  </span>{' '}
+                  in EventHub:
+                </p>
+                <p className="mt-0.5 font-sans text-[9.5px] text-tertiary">
+                  Polling automatically every {deviceAuth.interval}s until approved…
+                </p>
+              </div>
+              <a
+                href={deviceAuth.verificationUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-8 items-center rounded-[6px] bg-action-primary px-3 font-sans text-[11px] font-medium text-action-primary-fg hover:bg-action-primary-hover"
+              >
+                Open EventHub ↗
+              </a>
+            </div>
+          )}
         </div>
 
         <div className="grid min-h-0 flex-1 gap-0 overflow-y-auto md:grid-cols-[1fr_378px]">

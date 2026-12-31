@@ -7,6 +7,51 @@ import type { GrantScope } from './constants';
 
 /** Typed client for the route handlers. Every call goes through `request`. */
 
+export interface EventHubPackage {
+  coordinate: string;
+  name: string;
+  scope?: string;
+  version: string;
+  summary?: string;
+  category: string;
+  visibility: string;
+  namespace: 'hub';
+  tags?: string[];
+  downloads?: number;
+}
+
+export interface EventHubConnection {
+  connected: boolean;
+  userId?: string;
+  username?: string;
+  email?: string;
+  scopes?: string[];
+  connectedAt?: string;
+  expiresAt?: string;
+}
+
+export interface EventHubAuthStart {
+  sessionId: string;
+  userCode: string;
+  verificationUrl: string;
+  interval: number;
+  expiresIn: number;
+  scopes: string[];
+}
+
+export interface EventHubAuthPoll {
+  status: 'pending' | 'approved' | 'denied' | 'expired' | string;
+  connection?: EventHubConnection;
+}
+
+export interface EventHubOrganization {
+  id: string;
+  slug: string;
+  name: string;
+  description?: string;
+  role?: string;
+}
+
 export interface SessionUser {
   id: string;
   email: string;
@@ -117,6 +162,36 @@ export const api = {
     request<{ ok: true }>(`/api/grants?package=${encodeURIComponent(packageName)}`, {
       method: 'DELETE',
     }),
+
+  eventHubPackages: (params?: { q?: string; category?: string; limit?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.q) qs.set('q', params.q);
+    if (params?.category) qs.set('category', params.category);
+    if (params?.limit) qs.set('limit', String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<{ packages: EventHubPackage[] }>(`/api/eventhub/packages${suffix}`);
+  },
+
+  eventHubConnection: () =>
+    request<{ connection: EventHubConnection }>('/api/eventhub/connection'),
+
+  eventHubAuthStart: (scopes?: string[]) =>
+    request<EventHubAuthStart>('/api/eventhub/auth/start', {
+      method: 'POST',
+      body: JSON.stringify({ scopes }),
+    }),
+
+  eventHubAuthPoll: (sessionId: string) =>
+    request<EventHubAuthPoll>('/api/eventhub/auth/poll', {
+      method: 'POST',
+      body: JSON.stringify({ sessionId }),
+    }),
+
+  eventHubDisconnect: () =>
+    request<{ ok: true }>('/api/eventhub/connection', { method: 'DELETE' }),
+
+  eventHubOrganizations: () =>
+    request<{ organizations: EventHubOrganization[] }>('/api/eventhub/organizations'),
 };
 
 export type { PipelineSummary, GrantView, GrantScope };
