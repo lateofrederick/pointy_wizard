@@ -17,13 +17,27 @@ import { cn } from '../../lib/cn';
  */
 type Tool = 'select' | 'pan' | 'wire';
 
+export interface ToolPillProps {
+  onUndo?: () => void;
+  onRedo?: () => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onTidy?: () => void;
+}
+
 const TOOLS: { id: Tool; glyph: string; label: string }[] = [
   { id: 'select', glyph: '↖', label: 'Select tool' },
   { id: 'pan', glyph: '✥', label: 'Pan tool' },
   { id: 'wire', glyph: '⌗', label: 'Wire tool' },
 ];
 
-export function ToolPill() {
+export function ToolPill({
+  onUndo,
+  onRedo,
+  canUndo = false,
+  canRedo = false,
+  onTidy,
+}: ToolPillProps = {}) {
   const { fitView } = useReactFlow();
   const [tool, setTool] = useState<Tool>('select');
 
@@ -40,7 +54,7 @@ export function ToolPill() {
             'grid h-[26px] w-[28px] cursor-pointer place-items-center rounded-[5px]',
             'font-sans text-[12px] leading-none transition-colors',
             tool === t.id
-              ? 'bg-seq-tint text-seq'
+              ? 'bg-neutral-tint text-primary'
               : 'text-tertiary hover:bg-neutral-tint hover:text-secondary',
           )}
         >
@@ -53,6 +67,7 @@ export function ToolPill() {
       <button
         type="button"
         aria-label="Fit view to graph"
+        title="Fit view to graph"
         onClick={() => void fitView({ padding: 0.2, duration: 250 })}
         className={cn(
           'grid h-[26px] w-[28px] cursor-pointer place-items-center rounded-[5px]',
@@ -62,6 +77,61 @@ export function ToolPill() {
       >
         <span aria-hidden>⤢</span>
       </button>
+
+      {onTidy && (
+        <button
+          type="button"
+          aria-label="Tidy layout"
+          title="Tidy layout"
+          onClick={() => {
+            onTidy();
+            window.setTimeout(() => void fitView({ padding: 0.2, duration: 250 }), 30);
+          }}
+          className={cn(
+            'grid h-[26px] w-[28px] cursor-pointer place-items-center rounded-[5px]',
+            'font-sans text-[12px] leading-none text-tertiary',
+            'transition-colors hover:bg-neutral-tint hover:text-secondary',
+          )}
+        >
+          <span aria-hidden>⊞</span>
+        </button>
+      )}
+
+      {onUndo && onRedo && (
+        <>
+          <span aria-hidden className="mx-[1px] my-[5px] w-px bg-edge-strong" />
+
+          <button
+            type="button"
+            aria-label="Undo"
+            title="Undo (⌘Z)"
+            disabled={!canUndo}
+            onClick={onUndo}
+            className={cn(
+              'grid h-[26px] w-[28px] cursor-pointer place-items-center rounded-[5px]',
+              'font-sans text-[12px] leading-none text-tertiary',
+              'transition-colors hover:bg-neutral-tint hover:text-secondary disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-tertiary',
+            )}
+          >
+            <span aria-hidden>↩</span>
+          </button>
+
+          <button
+            type="button"
+            aria-label="Redo"
+            title="Redo (⌘⇧Z)"
+            disabled={!canRedo}
+            onClick={onRedo}
+            className={cn(
+              'grid h-[26px] w-[28px] cursor-pointer place-items-center rounded-[5px]',
+              'font-sans text-[12px] leading-none text-tertiary',
+              'transition-colors hover:bg-neutral-tint hover:text-secondary disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-tertiary',
+            )}
+          >
+            <span aria-hidden>↪</span>
+          </button>
+        </>
+      )}
     </div>
   );
 }

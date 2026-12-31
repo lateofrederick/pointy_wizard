@@ -117,3 +117,44 @@ describe('wireMidpoint', () => {
     expect(mid.x).toBeLessThan(400);
   });
 });
+
+describe('wireGeometry — orthogonal routing for wrap-around & stacked nodes', () => {
+  it('uses rounded orthogonal routing instead of a backwards bezier when target is below/left', () => {
+    const stacked: WireInput = {
+      source: { x: 688, y: 360 },
+      target: { x: 488, y: 478 },
+      sourceSide: 'right',
+      targetSide: 'left',
+    };
+    const geo = wireGeometry(stacked);
+    // Orthogonal rounded path uses L and Q commands, not a single C bezier
+    expect(geo.path).toContain('Q');
+    expect(geo.path).not.toContain('C');
+    // Head still lands strictly at target.x - PULLBACK
+    const [apexX, apexY] = numbers(geo.head);
+    expect(apexX).toBeCloseTo(488 - PULLBACK);
+    expect(apexY).toBeCloseTo(478);
+    // Midpoint sits between the two rows (y ≈ 419), never slashing through either card
+    const mid = wireMidpoint(stacked);
+    expect(mid.y).toBeGreaterThan(360);
+    expect(mid.y).toBeLessThan(478);
+    // Streaming chevrons and parallel lanes remain valid
+    expect(geo.chevrons).toHaveLength(2);
+    expect(geo.lanes[0]).toContain('Q');
+    expect(geo.lanes[1]).toContain('Q');
+  });
+
+  it('routes right-to-top drops cleanly along the horizontal lane between rows', () => {
+    const drop: WireInput = {
+      source: { x: 760, y: 118 },
+      target: { x: 250, y: 264 },
+      sourceSide: 'right',
+      targetSide: 'top',
+    };
+    const geo = wireGeometry(drop);
+    expect(geo.path).toContain('Q');
+    const [apexX, apexY] = numbers(geo.head);
+    expect(apexX).toBeCloseTo(250);
+    expect(apexY).toBeCloseTo(264 - PULLBACK);
+  });
+});
