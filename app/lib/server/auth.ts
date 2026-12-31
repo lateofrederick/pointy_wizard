@@ -110,6 +110,21 @@ export async function currentUser(): Promise<SessionUser | null> {
   const token = jar.get(COOKIE)?.value;
   if (!token) return null;
 
+  const apiUrl = process.env.POINTY_API_URL?.replace(/\/+$/, '');
+  if (apiUrl) {
+    try {
+      const res = await fetch(`${apiUrl}/api/v1/auth/session`, {
+        headers: { cookie: `${COOKIE}=${token}` },
+        cache: 'no-store',
+      });
+      if (!res.ok) return null;
+      const body = (await res.json()) as { user?: SessionUser | null };
+      return body.user ?? null;
+    } catch {
+      return null;
+    }
+  }
+
   const userId = parseToken(token);
   if (!userId) return null;
 
