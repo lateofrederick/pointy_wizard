@@ -4,9 +4,12 @@ import { useCallback, useMemo, useState } from 'react';
 import type { EventRef, Expr, PointyDocument, RegistrySource } from '../types/pointy';
 import type { CustomEventSpec, StructuralResult } from '../lib/pointy';
 import type { Diagnostic } from '../lib/pointy/lint';
+import { useDocumentHistory } from './useDocumentHistory';
 import {
   chainToFlow,
+  computeChainLayout,
   connect as connectOp,
+  reconcileLayout,
   disconnect as disconnectOp,
   discardStaged,
   emit,
@@ -57,62 +60,22 @@ export interface WireSelection {
  * `lib/pointy`, which returns a new document; nothing mutates.
  */
 export function usePointyDocument(initial: PointyDocument) {
-  const [doc, setDocState] = useState<PointyDocument>(initial);
+  const {
+    present: doc,
+    set: setDoc,
+    setQuietly: setDocQuietly,
+    undo,
+    redo,
+    canUndo,
+    canRedo,
+    past,
+    future,
+  } = useDocumentHistory(initial, { maxDepth: 50 });
+
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [selectedWire, setSelectedWire] = useState<WireSelection | null>(null);
   /** Transient message explaining what a gesture did, or why it was refused. */
   const [notice, setNotice] = useState<string | null>(null);
-
-  /**
-   * Undo/redo.
-   *
-   * Cheap because every operation already returns a whole new document and
-   * never mutates: the history is just the documents we have been handed. Node
-   * drags are excluded — `moveNode` writes through `setDocQuietly`, so undo
-   * steps through changes to the program, not through every gesture.
-   */
-  const [past, setPast] = useState<PointyDocument[]>([]);
-  const [future, setFuture] = useState<PointyDocument[]>([]);
-
-  const setDoc = useCallback((update: PointyDocument | ((d: PointyDocument) => PointyDocument)) => {
-    setDocState((d) => {
-      const next = typeof update === 'function' ? update(d) : update;
-      if (next === d) return d;
-      setPast((p) => [...p.slice(-49), d]);
-      setFuture([]);
-      return next;
-    });
-  }, []);
-
-  /** Changes that should not be an undo step of their own. */
-  const setDocQuietly = useCallback(
-    (update: (d: PointyDocument) => PointyDocument) => setDocState(update),
-    [],
-  );
-
-  const undo = useCallback(() => {
-    setPast((p) => {
-      if (p.length === 0) return p;
-      const previous = p[p.length - 1];
-      setDocState((d) => {
-        setFuture((f) => [d, ...f]);
-        return previous;
-      });
-      return p.slice(0, -1);
-    });
-  }, []);
-
-  const redo = useCallback(() => {
-    setFuture((f) => {
-      if (f.length === 0) return f;
-      const next = f[0];
-      setDocState((d) => {
-        setPast((p) => [...p, d]);
-        return next;
-      });
-      return f.slice(1);
-    });
-  }, []);
 
   const flow = useMemo(() => chainToFlow(doc), [doc]);
   const source = useMemo(() => emit(doc), [doc]);
@@ -405,6 +368,11 @@ export function usePointyDocument(initial: PointyDocument) {
    * used by the first save. Goes through setDoc so the change is undoable and
    * dirties the snapshot like any other edit.
    */
+  /** Snap every node into a clean, untangled left-to-right layout (undoable). */
+  const tidyLayout = useCallback(() => {
+    setDoc((d) => reconcileLayout({ ...d, layout: computeChainLayout(d) }));
+  }, [setDoc]);
+
   const rename = useCallback((name: string) => {
     setDoc((d) => ({ ...d, name }));
   }, [setDoc]);
@@ -424,6 +392,7 @@ export function usePointyDocument(initial: PointyDocument) {
     selectedWire,
     selectWire,
     moveNode,
+    tidyLayout,
     patchEvent,
     changeWireOperator,
     stage,
@@ -445,8 +414,10 @@ export function usePointyDocument(initial: PointyDocument) {
     createCustomEvent: createEvent,
     undo,
     redo,
-    canUndo: past.length > 0,
-    canRedo: future.length > 0,
+    canUndo,
+    canRedo,
+    past,
+    future,
     upsertVariable,
     deleteVariable,
     upsertSource,

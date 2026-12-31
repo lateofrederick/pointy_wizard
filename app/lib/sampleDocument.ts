@@ -111,15 +111,15 @@ export const sampleDocument: PointyDocument = {
       ].join('\n'),
     },
   },
-  // Matches the Figma canvas so the two can be held side by side.
+  // Clean two-row layout with zero crossing wires.
   layout: {
-    n1: { x: 34, y: 80 },
-    n2: { x: 288, y: 74 },
-    n3: { x: 560, y: 80 },
-    n4: { x: 176, y: 300 },
-    n5: { x: 488, y: 322 },
-    n6: { x: 488, y: 440 },
-    n7: { x: 760, y: 440 },
+    n1: { x: 40, y: 64 },
+    n2: { x: 300, y: 64 },
+    n3: { x: 560, y: 64 },
+    n4: { x: 140, y: 264 },
+    n5: { x: 450, y: 248 },
+    n6: { x: 720, y: 248 },
+    n7: { x: 450, y: 392 },
   },
   chain: {
     kind: 'seq',

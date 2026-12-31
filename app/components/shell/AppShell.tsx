@@ -7,7 +7,7 @@ import { usePointyDocument } from '../../hooks/usePointyDocument';
 import { api, ApiError } from '../../lib/api';
 import { useSession } from '../../lib/session';
 import { signInHref } from '../../lib/routes';
-import { emit, tryParse } from '../../lib/pointy';
+import { emit, reconcileLayout, tryParse } from '../../lib/pointy';
 import {
   applyDefinitionSnapshot,
   deleteDefinitionCache,
@@ -26,6 +26,7 @@ import { OutputPanel } from './OutputPanel';
 import { Palette, PaletteRail } from './Palette';
 import { PublishModal } from './PublishModal';
 import { NewEventModal } from './NewEventModal';
+import { ImportModal } from './ImportModal';
 import { customEventTiles } from '../../lib/pointy';
 import { TopBar } from './TopBar';
 
@@ -86,6 +87,7 @@ export function AppShell({
   // behind it, so it is open/closed state only and never holds publish data.
   const [publishOpen, setPublishOpen] = useState(false);
   const [newEventOpen, setNewEventOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   /**
    * Shell layout: the registry palette can be tucked away to give the canvas
@@ -135,12 +137,23 @@ export function AppShell({
     // and the top bar keeps saying so.
   }, [isDraft, setDoc]);
 
-  // Keep the draft current. Debounced, because this runs on every keystroke in
-  // the inspector and every pixel of a node drag.
+  // Keep the draft current. Debounced during rapid edits, and flushed
+  // immediately on pagehide / visibilitychange so a quick refresh right after
+  // dragging a node never loses the latest position.
   useEffect(() => {
     if (!isDraft || !restored.current) return;
-    const id = window.setTimeout(() => writeDraft(store.doc), 400);
-    return () => window.clearTimeout(id);
+    const flush = () => writeDraft(store.doc);
+    const id = window.setTimeout(flush, 300);
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearTimeout(id);
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [isDraft, store.doc, current]);
 
   /* --- definition cache --------------------------------------------------- */
@@ -228,15 +241,16 @@ export function AppShell({
     setSaving(true);
     setSaveError(null);
     const attempted = current;
+    const reconciled = reconcileLayout(store.doc);
 
     try {
       if (pipelineId) {
         const { updatedAt } = await api.savePipeline(pipelineId, {
-          name: store.doc.name,
+          name: reconciled.name,
           source: store.source,
-          layout: store.doc.layout,
-          definitions: store.doc.definitions,
-          sources: store.doc.sources,
+          layout: reconciled.layout,
+          definitions: reconciled.definitions,
+          sources: reconciled.sources,
         });
         // Mark the snapshot that was actually sent, not whatever the document
         // looks like now — the user may have kept editing during the request.
@@ -248,13 +262,13 @@ export function AppShell({
 
       // First save of a draft: create it, carry the editor state over, then
       // move to its own URL so a reload and a shared link both work.
-      const { pipeline } = await api.createPipeline(store.doc.name, store.source);
+      const { pipeline } = await api.createPipeline(reconciled.name, store.source);
       await api.savePipeline(pipeline.id, {
-        name: store.doc.name,
+        name: reconciled.name,
         source: store.source,
-        layout: store.doc.layout,
-        definitions: store.doc.definitions,
-        sources: store.doc.sources,
+        layout: reconciled.layout,
+        definitions: reconciled.definitions,
+        sources: reconciled.sources,
       });
       // The navigation remounts this shell with pipelineScope(pipeline.id),
       // and that scope is empty until this lands — the links would die on
@@ -324,7 +338,8 @@ export function AppShell({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${store.doc.name}.pointy`;
+    const baseName = (store.doc.name || 'untitled').replace(/\.(pointy|pty)$/i, '');
+    a.download = `${baseName}.pointy`;
     a.click();
     URL.revokeObjectURL(url);
   }, [store.source, store.doc.name]);
@@ -342,6 +357,7 @@ export function AppShell({
         onSave={save}
         saveLabel={!user ? 'Sign in to save' : pipelineId ? 'Save' : 'Save to my pipelines'}
         onExport={exportFile}
+        onImport={() => setImportOpen(true)}
         onPublish={() => setPublishOpen(true)}
         runView={run.view}
         onRun={() => dispatchRun({ type: 'run' })}
@@ -361,7 +377,16 @@ export function AppShell({
         <main className="flex min-w-0 flex-1 flex-col">
           <div className="min-h-0 flex-1">
             <ReactFlowProvider>
-              <Canvas store={store} />
+              <Canvas
+                store={store}
+                viewportKey={
+                  pipelineId
+                    ? `pw-viewport:pipeline:${pipelineId}`
+                    : keepDraft
+                      ? 'pw-viewport:draft'
+                      : 'pw-viewport:sandbox'
+                }
+              />
             </ReactFlowProvider>
           </div>
 
@@ -407,6 +432,16 @@ export function AppShell({
       {newEventOpen && (
         <NewEventModal store={store} onClose={() => setNewEventOpen(false)} />
       )}
+
+      {importOpen && (
+        <ImportModal
+          onClose={() => setImportOpen(false)}
+          onImportDoc={(doc) => {
+            store.setDoc(doc);
+            setImportOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -434,18 +469,21 @@ interface Draft {
   layout: PointyDocument['layout'];
   definitions: PointyDocument['definitions'];
   sources: PointyDocument['sources'];
+  staged?: PointyDocument['staged'];
 }
 
 function writeDraft(doc: PointyDocument) {
   try {
+    const reconciled = reconcileLayout(doc);
     const draft: Draft = {
       // Re-emitted rather than reusing `store.source` so this stays a pure
       // function of the document.
-      source: emit(doc),
-      name: doc.name,
-      layout: doc.layout,
-      definitions: doc.definitions,
-      sources: doc.sources,
+      source: emit(reconciled),
+      name: reconciled.name,
+      layout: reconciled.layout,
+      definitions: reconciled.definitions,
+      sources: reconciled.sources,
+      staged: reconciled.staged,
     };
     localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
   } catch {
@@ -465,13 +503,14 @@ function readDraft(): PointyDocument | null {
       return null;
     }
 
-    return {
+    return reconcileLayout({
       ...parsed.doc,
       name: draft.name,
       layout: draft.layout ?? {},
       definitions: draft.definitions ?? {},
       sources: draft.sources ?? [],
-    };
+      staged: draft.staged ?? [],
+    });
   } catch {
     return null;
   }

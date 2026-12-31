@@ -5,7 +5,7 @@ import type {
   PointyDocument,
   RegistrySource,
 } from '../../types/pointy';
-import { mapEvents } from './walk';
+import { events, mapEvents } from './walk';
 
 /**
  * Document operations.
@@ -41,10 +41,20 @@ export function updateEvent(
   patch: Partial<Omit<EventRef, 'id'>>,
 ): PointyDocument {
   if (!doc.chain) return doc;
-  return {
+  const nextDoc = {
     ...doc,
     chain: mapEvents(doc.chain, (ref) => (ref.id === eventId ? { ...ref, ...patch } : ref)),
   };
+  if (patch.name && doc.layout[eventId]) {
+    return {
+      ...nextDoc,
+      layout: {
+        ...nextDoc.layout,
+        [patch.name]: doc.layout[eventId],
+      },
+    };
+  }
+  return nextDoc;
 }
 
 /**
@@ -202,4 +212,96 @@ export function pruneLayout(doc: PointyDocument, liveIds: Set<string>): PointyDo
     if (liveIds.has(id)) layout[id] = pos;
   }
   return { ...doc, layout };
+}
+
+/**
+ * Reconcile layout positions across reloads and migrations.
+ *
+ * Ensures that doc.layout has an entry for every live event in doc.chain and doc.staged.
+ * If an exact ref.id is missing in doc.layout, checks:
+ *   1. Deterministic occurrence key (occ_${namespace}__${name}_${count})
+ *   2. Alternative occurrence keys (${namespace}::${name}#${count}, etc.)
+ *   3. Name fallback for the first occurrence (${namespace}::${name}, ${name})
+ * If a matching position is found, populates doc.layout[ref.id].
+ *
+ * Also ensures that if a position was keyed under a temporary ref.id (e.g. from staging),
+ * it is mirrored under its canonical occurrence key and name fallback so saving preserves
+ * the map across all future loads.
+ */
+export function reconcileLayout(doc: PointyDocument): PointyDocument {
+  if (!doc.chain && doc.staged.length === 0) return doc;
+
+  const refs = events(doc.chain);
+  const nextLayout = { ...doc.layout };
+  const occurrenceCounts = new Map<string, number>();
+  let changed = false;
+
+  const resolveForRef = (ref: EventRef) => {
+    const key = `${ref.namespace}::${ref.name}`;
+    const occIndex = occurrenceCounts.get(key) ?? 0;
+    occurrenceCounts.set(key, occIndex + 1);
+
+    const occKey = `occ_${ref.namespace}__${ref.name}_${occIndex}`;
+
+    if (nextLayout[ref.id]) {
+      const pos = nextLayout[ref.id];
+      const samePos = (a?: { x: number; y: number }) => a && a.x === pos.x && a.y === pos.y;
+      // Always sync canonical occurrence key and name fallbacks to the live
+      // ref.id position so dragging a newly created node updates the key that
+      // parse() will assign after a page reload.
+      if (!samePos(nextLayout[occKey])) {
+        nextLayout[occKey] = pos;
+        changed = true;
+      }
+      if (occIndex === 0) {
+        if (!samePos(nextLayout[key])) {
+          nextLayout[key] = pos;
+          changed = true;
+        }
+        if (!samePos(nextLayout[ref.name])) {
+          nextLayout[ref.name] = pos;
+          changed = true;
+        }
+      }
+      return;
+    }
+
+    if (nextLayout[occKey]) {
+      nextLayout[ref.id] = nextLayout[occKey];
+      changed = true;
+      return;
+    }
+
+    const altOccKey = `${ref.namespace}::${ref.name}#${occIndex}`;
+    if (nextLayout[altOccKey]) {
+      nextLayout[ref.id] = nextLayout[altOccKey];
+      changed = true;
+      return;
+    }
+
+    const altOccKey2 = `${ref.namespace}::${ref.name}_${occIndex}`;
+    if (nextLayout[altOccKey2]) {
+      nextLayout[ref.id] = nextLayout[altOccKey2];
+      changed = true;
+      return;
+    }
+
+    if (occIndex === 0) {
+      if (nextLayout[key]) {
+        nextLayout[ref.id] = nextLayout[key];
+        changed = true;
+        return;
+      }
+      if (nextLayout[ref.name]) {
+        nextLayout[ref.id] = nextLayout[ref.name];
+        changed = true;
+        return;
+      }
+    }
+  };
+
+  refs.forEach(resolveForRef);
+  doc.staged.forEach(resolveForRef);
+
+  return changed ? { ...doc, layout: nextLayout } : doc;
 }

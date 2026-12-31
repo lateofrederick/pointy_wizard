@@ -1,5 +1,6 @@
 import type { PointyDocument } from '../../types/pointy';
 import { tryParse } from '../pointy/parse';
+import { reconcileLayout } from '../pointy/document';
 import { read } from './db';
 
 /**
@@ -27,12 +28,12 @@ export async function loadPipeline(userId: string, id: string): Promise<LoadResu
     ok: true,
     id: stored.id,
     updatedAt: stored.updatedAt,
-    document: {
+    document: reconcileLayout({
       ...parsed.doc,
       name: stored.name,
       layout: stored.layout,
       definitions: stored.definitions,
       sources: stored.sources,
-    },
+    }),
   };
 }

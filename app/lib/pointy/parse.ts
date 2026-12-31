@@ -11,7 +11,14 @@ import type {
   Variable,
 } from '../../types/pointy';
 import { META_MODES } from '../../types/pointy';
-import { newEventId } from './edit';
+
+/**
+ * Deterministic occurrence ID for an event within a document.
+ * Stable across reloads and independent parses of the same source.
+ */
+export function occurrenceId(namespace: Namespace, name: string, count: number): string {
+  return `occ_${namespace}__${name}_${count}`;
+}
 
 /**
  * `.pointy` source -> document. The other half of emit().
@@ -199,8 +206,16 @@ export function tokenise(source: string): Token[] {
 
 class Parser {
   private pos = 0;
+  private occurrenceCounts = new Map<string, number>();
 
   constructor(private readonly tokens: Token[]) {}
+
+  private nextEventId(namespace: Namespace, name: string): string {
+    const key = `${namespace}__${name}`;
+    const count = this.occurrenceCounts.get(key) ?? 0;
+    this.occurrenceCounts.set(key, count + 1);
+    return occurrenceId(namespace, name, count);
+  }
 
   private peek(offset = 0): Token {
     return this.tokens[Math.min(this.pos + offset, this.tokens.length - 1)];
@@ -446,7 +461,7 @@ class Parser {
       this.expect('gt', '> to close the template');
       const attrs = this.parseAttrs();
       return {
-        id: newEventId(),
+        id: this.nextEventId(namespace, template),
         name: template,
         namespace,
         attributes: [],
@@ -456,7 +471,12 @@ class Parser {
       };
     }
 
-    return { id: newEventId(), name, namespace, attributes: this.parseAttrs() };
+    return {
+      id: this.nextEventId(namespace, name),
+      name,
+      namespace,
+      attributes: this.parseAttrs(),
+    };
   }
 
   /* -------------------------------------------------------------- document */
