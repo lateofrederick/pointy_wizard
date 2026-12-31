@@ -1,4 +1,5 @@
 export { emit, emitChain, emitEvent, emitExpr } from './emit';
+export { emitWithLayout, extractLayoutComment } from './layoutComment';
 export { lint, hasErrors, summarise } from './lint';
 export type { Diagnostic, DiagnosticTarget, Severity } from './lint';
 export { chainToFlow, computeChainLayout, resolveNodePosition } from './flow';

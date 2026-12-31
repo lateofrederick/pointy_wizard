@@ -11,6 +11,7 @@ import type {
   Variable,
 } from '../../types/pointy';
 import { META_MODES } from '../../types/pointy';
+import { extractLayoutComment } from './layoutComment';
 
 /**
  * Deterministic occurrence ID for an event within a document.
@@ -552,7 +553,8 @@ export function parse(source: string, fallbackName = 'imported'): PointyDocument
   const doc = new Parser(tokenise(source)).parseDocument(
     nameFromHeader(source, fallbackName),
   );
-  return doc;
+  const embeddedLayout = extractLayoutComment(source);
+  return Object.keys(embeddedLayout).length > 0 ? { ...doc, layout: embeddedLayout } : doc;
 }
 
 /** Parse without throwing — for the import flow, which shows the error inline. */

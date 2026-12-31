@@ -7,7 +7,7 @@ import { usePointyDocument } from '../../hooks/usePointyDocument';
 import { api, ApiError } from '../../lib/api';
 import { useSession } from '../../lib/session';
 import { signInHref } from '../../lib/routes';
-import { emit, reconcileLayout, tryParse } from '../../lib/pointy';
+import { emit, emitWithLayout, reconcileLayout, tryParse } from '../../lib/pointy';
 import {
   applyDefinitionSnapshot,
   deleteDefinitionCache,
@@ -27,6 +27,7 @@ import { Palette, PaletteRail } from './Palette';
 import { PublishModal } from './PublishModal';
 import { NewEventModal } from './NewEventModal';
 import { ImportModal } from './ImportModal';
+import { ExportModal } from './ExportModal';
 import { customEventTiles } from '../../lib/pointy';
 import { TopBar } from './TopBar';
 
@@ -88,6 +89,7 @@ export function AppShell({
   const [publishOpen, setPublishOpen] = useState(false);
   const [newEventOpen, setNewEventOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
 
   /**
    * Shell layout: the registry palette can be tucked away to give the canvas
@@ -333,8 +335,9 @@ export function AppShell({
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty, isDraft, user]);
 
-  const exportFile = useCallback(() => {
-    const blob = new Blob([store.source], { type: 'text/plain;charset=utf-8' });
+  const quickDownload = useCallback(() => {
+    const content = emitWithLayout(store.doc, { includeLayout: true });
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -342,7 +345,7 @@ export function AppShell({
     a.download = `${baseName}.pointy`;
     a.click();
     URL.revokeObjectURL(url);
-  }, [store.source, store.doc.name]);
+  }, [store.doc]);
 
   return (
     <div className="flex h-screen w-full flex-col overflow-hidden bg-bg-base">
@@ -356,7 +359,7 @@ export function AppShell({
         error={saveError}
         onSave={save}
         saveLabel={!user ? 'Sign in to save' : pipelineId ? 'Save' : 'Save to my pipelines'}
-        onExport={exportFile}
+        onExport={() => setExportOpen(true)}
         onImport={() => setImportOpen(true)}
         onPublish={() => setPublishOpen(true)}
         runView={run.view}
@@ -395,7 +398,7 @@ export function AppShell({
               filename={store.doc.name}
               source={store.source}
               diagnostics={store.diagnostics}
-              onDownload={exportFile}
+              onDownload={quickDownload}
               onFix={store.applyFix}
               runView={run.view}
               runNotice={run.notice}
@@ -437,9 +440,17 @@ export function AppShell({
         <ImportModal
           onClose={() => setImportOpen(false)}
           onImportDoc={(doc) => {
-            store.setDoc(doc);
+            store.setDoc(reconcileLayout(doc));
             setImportOpen(false);
           }}
+        />
+      )}
+
+      {exportOpen && (
+        <ExportModal
+          doc={store.doc}
+          diagnostics={store.diagnostics}
+          onClose={() => setExportOpen(false)}
         />
       )}
     </div>

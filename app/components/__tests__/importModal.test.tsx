@@ -169,6 +169,37 @@ describe('ImportModal', () => {
       const importButton = screen.getByRole('button', { name: /Import pipeline/ });
       expect((importButton as HTMLButtonElement).disabled).toBe(false);
     });
+
+    it('permits importing .pointy files with external namespaces (hub::) and restores embedded layout', () => {
+      const onImportDoc = vi.fn();
+      render(
+        <ImportModal
+          onClose={vi.fn()}
+          onImportDoc={onImportDoc}
+          initialMode="paste"
+        />,
+      );
+
+      const textarea = screen.getByLabelText('Pointy source code');
+      fireEvent.change(textarea, {
+        target: {
+          value:
+            '# hub-demo.pointy\nhub::RestApiExtract -> ValidateProfile\n# @pointy-layout: {"occ_hub__RestApiExtract_0":[40,90],"occ_local__ValidateProfile_0":[340,180]}\n',
+        },
+      });
+
+      expect(screen.getByText(/✓ Valid Pointy \(2 events\)/)).toBeDefined();
+      expect(screen.getByText('✓ Layout preserved')).toBeDefined();
+
+      const importButton = screen.getByRole('button', { name: /Import pipeline/ });
+      expect((importButton as HTMLButtonElement).disabled).toBe(false);
+
+      fireEvent.click(importButton);
+      expect(onImportDoc).toHaveBeenCalledTimes(1);
+      const [doc] = onImportDoc.mock.calls[0];
+      expect(doc.layout['occ_hub__RestApiExtract_0']).toEqual({ x: 40, y: 90 });
+      expect(doc.layout['occ_local__ValidateProfile_0']).toEqual({ x: 340, y: 180 });
+    });
   });
 
   describe('File upload mode', () => {

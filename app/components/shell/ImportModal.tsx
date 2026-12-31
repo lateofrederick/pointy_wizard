@@ -4,7 +4,8 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError, type PipelineSummary } from '../../lib/api';
 import { cn } from '../../lib/cn';
-import { hasErrors, lint } from '../../lib/pointy/lint';
+import { lint } from '../../lib/pointy/lint';
+import { reconcileLayout } from '../../lib/pointy/document';
 import { tryParse } from '../../lib/pointy/parse';
 import { events } from '../../lib/pointy/walk';
 import type { PointyDocument } from '../../types/pointy';
@@ -122,17 +123,30 @@ export function ImportModal({
       };
     }
 
-    const doc = parsed.doc;
+    const doc = reconcileLayout(parsed.doc);
     const diagnostics = lint(doc);
-    const broken = hasErrors(diagnostics);
+    // Raw `.pointy` files do not declare registry sources yet, so treat
+    // `unresolved-namespace` as a non-blocking informational warning on import
+    // while keeping structural/variable errors blocking.
+    const blockingErrors = diagnostics.filter(
+      (d) => d.severity === 'error' && d.code !== 'unresolved-namespace',
+    );
+    const nonBlockingDiagnostics = diagnostics.filter(
+      (d) => d.severity === 'warning' || d.code === 'unresolved-namespace',
+    );
+    const broken = blockingErrors.length > 0;
     const eventCount = events(doc.chain).length;
+    const hasEmbeddedLayout = Object.keys(doc.layout).length > 0;
 
     return {
       status: 'valid' as const,
       doc,
       diagnostics,
+      blockingErrors,
+      nonBlockingDiagnostics,
       broken,
       eventCount,
+      hasEmbeddedLayout,
     };
   }, [trimmedSource, name]);
 
@@ -342,9 +356,23 @@ export function ImportModal({
                   Pointy source code
                 </label>
                 {source && (
-                  <span className="font-mono text-[9.5px] text-tertiary">
-                    {source.split('\n').length} lines · {source.length} chars
-                  </span>
+                  <div className="flex items-center gap-3">
+                    <span className="font-mono text-[9.5px] text-tertiary">
+                      {source.split('\n').length} lines · {source.length} chars
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSource('');
+                        setUploadedFileName(null);
+                        setUploadedFileSize(null);
+                        setApiError(null);
+                      }}
+                      className="cursor-pointer font-sans text-[10px] text-tertiary hover:text-primary hover:underline"
+                    >
+                      Clear
+                    </button>
+                  </div>
                 )}
               </div>
               <textarea
@@ -393,29 +421,32 @@ export function ImportModal({
 
             {validation.status === 'valid' && validation.broken && (
               <Callout tone="error" title="Semantic error in pipeline">
-                {validation.diagnostics.find((d) => d.severity === 'error')?.message ??
-                  'Pipeline contains errors.'}
+                {validation.blockingErrors[0]?.message ?? 'Pipeline contains errors.'}
               </Callout>
             )}
 
             {validation.status === 'valid' && !validation.broken && (
               <div className="flex flex-col gap-2">
-                <div className="flex items-center gap-2 rounded-[6px] border border-edge bg-bg-raised px-3 py-2">
+                <div className="flex flex-wrap items-center gap-2 rounded-[6px] border border-edge bg-bg-raised px-3 py-2">
                   <Chip tone="green">
                     ✓ Valid Pointy ({validation.eventCount} event{validation.eventCount === 1 ? '' : 's'})
                   </Chip>
-                  {validation.diagnostics.length > 0 && (
+                  {validation.hasEmbeddedLayout && (
+                    <Chip tone="neutral">✓ Layout preserved</Chip>
+                  )}
+                  {validation.nonBlockingDiagnostics.length > 0 && (
                     <Chip tone="amber">
-                      {validation.diagnostics.length} warning{validation.diagnostics.length === 1 ? '' : 's'}
+                      {validation.nonBlockingDiagnostics.length} warning
+                      {validation.nonBlockingDiagnostics.length === 1 ? '' : 's'}
                     </Chip>
                   )}
                   <span className="font-sans text-[10px] text-tertiary">
                     Mode: {validation.doc.directives.mode ?? 'CFG'} · Ready to import
                   </span>
                 </div>
-                {validation.diagnostics.length > 0 && (
+                {validation.nonBlockingDiagnostics.length > 0 && (
                   <Callout tone="warning" title="Lint warning">
-                    {validation.diagnostics[0].message}
+                    {validation.nonBlockingDiagnostics[0].message}
                   </Callout>
                 )}
               </div>
