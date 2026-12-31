@@ -427,8 +427,8 @@ describe('setParallel — the wire popover Parallel row, both directions', () =>
   it('rewrites an A -> B join into an A || B pair', () => {
     const result = setParallel(line(), 'a', 'b', 'parallel');
     expect(result.refused).toBeUndefined();
-    // The rest of the spine stays sequential; only the clicked join flips.
-    expect(wires(result.doc)).toEqual(['a-parallel->b', 'b-seq->c']);
+    // Both parallel members fan out into C with no sequential wire between A and B.
+    expect(wires(result.doc).sort()).toEqual(['a-seq->c', 'b-seq->c']);
     expect(emit(result.doc)).toContain('A || B');
   });
 
@@ -447,9 +447,8 @@ describe('setParallel — the wire popover Parallel row, both directions', () =>
   it('splices one pair out of a three-way, leaving the rest parallel', () => {
     const result = setParallel(triple(), 'b', 'c', 'pipe');
     expect(result.refused).toBeUndefined();
-    // A stays parallel with the combined (B |-> C) unit — non-atomic members
-    // are wrapped in parens, the way the parser needs them back.
-    expect(wires(result.doc)).toEqual(['b-pipe->c', 'a-parallel->b']);
+    // A stays parallel with the combined (B |-> C) unit — no wire between A and B.
+    expect(wires(result.doc)).toEqual(['b-pipe->c']);
     expect(emit(result.doc)).toContain('A || (B |-> C)');
   });
 

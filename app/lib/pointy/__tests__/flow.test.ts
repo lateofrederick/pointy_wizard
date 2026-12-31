@@ -62,9 +62,19 @@ describe('chainToFlow — the operator lands on the wire', () => {
     expect(wires(d)).toEqual(['a-seq->b', 'b-pipe->c']);
   });
 
-  it('draws a parallel pair as a wire between its members', () => {
-    const d = doc({ kind: 'parallel', members: [e(ref('a', 'A')), e(ref('b', 'B'))] });
-    expect(wires(d)).toEqual(['a-parallel->b']);
+  it('fans into every member of a parallel block and back out of all of them with no internal wire', () => {
+    const d = doc({
+      kind: 'seq',
+      left: e(ref('x', 'X')),
+      right: {
+        kind: 'seq',
+        left: { kind: 'parallel', members: [e(ref('a', 'A')), e(ref('b', 'B'))] },
+        right: e(ref('y', 'Y')),
+      },
+    });
+    expect(wires(d).sort()).toEqual(
+      ['x-seq->a', 'x-seq->b', 'a-seq->y', 'b-seq->y'].sort(),
+    );
   });
 
   it('fans into every member of a group and back out of all of them', () => {

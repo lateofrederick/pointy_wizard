@@ -46,7 +46,6 @@ export function entries(chain: Chain): string[] {
     case 'pipe':
       return entries(chain.left);
     case 'parallel':
-      return chain.members.length ? entries(chain.members[0]) : [];
     case 'group':
       return chain.members.flatMap(entries);
     case 'branch':
@@ -63,7 +62,6 @@ export function exits(chain: Chain): string[] {
     case 'pipe':
       return exits(chain.right);
     case 'parallel':
-      return chain.members.length ? exits(chain.members[chain.members.length - 1]) : [];
     case 'group':
       return chain.members.flatMap(exits);
     case 'branch':

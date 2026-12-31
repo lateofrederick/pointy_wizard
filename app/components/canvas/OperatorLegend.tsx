@@ -37,11 +37,11 @@ const ROWS = [
         <path
           d="M4 10H40.5"
           stroke="currentColor"
-          strokeWidth="2"
+          strokeWidth="1.9"
           strokeLinecap="round"
           fill="none"
         />
-        <path d="M40 5.5 51 10 40 14.5Z" fill="currentColor" />
+        <path d="M51 10 40 5.5 43 10 40 14.5Z" fill="currentColor" />
       </>
     ),
   },
@@ -49,25 +49,34 @@ const ROWS = [
     op: '|->',
     name: 'streaming',
     description: 'downstream starts before upstream ends',
-    className: 'text-flow',
+    className: 'text-stream',
     spec: (
       <>
         <path
           d="M4 10H40.5"
           stroke="currentColor"
-          strokeWidth="2"
+          strokeWidth="7"
+          strokeOpacity="0.35"
           strokeLinecap="round"
           fill="none"
         />
-        <path d="M40 5.5 51 10 40 14.5Z" fill="currentColor" />
         <path
-          d="M13 6.5 16.5 10 13 13.5M25 6.5 28.5 10 25 13.5"
-          stroke="currentColor"
-          strokeWidth="1.6"
+          d="M4 10H40.5"
+          stroke="var(--bg-surface)"
+          strokeWidth="4.4"
           strokeLinecap="round"
-          strokeLinejoin="round"
           fill="none"
         />
+        <path d="M8 5.5V14.5" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+        <path
+          d="M11 10H39"
+          stroke="currentColor"
+          strokeWidth="2.2"
+          strokeDasharray="2.5 6.5"
+          strokeLinecap="round"
+          fill="none"
+        />
+        <path d="M51 10 40 5.5 43 10 40 14.5Z" fill="currentColor" />
       </>
     ),
   },
@@ -78,14 +87,39 @@ const ROWS = [
     className: 'text-flow',
     spec: (
       <>
-        <path
-          d="M4 5.5C14 5.5 26 10 40.5 10M4 14.5C14 14.5 26 10 40.5 10"
+        <rect
+          x="10"
+          y="2"
+          width="34"
+          height="16"
+          rx="3"
+          fill="currentColor"
+          fillOpacity="0.08"
           stroke="currentColor"
-          strokeWidth="1.8"
+          strokeOpacity="0.65"
+          strokeWidth="1.2"
+        />
+        <path d="M10.5 4.5V15.5M43.5 4.5V15.5" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+        <path d="M14 10H40" stroke="currentColor" strokeOpacity="0.4" strokeDasharray="2 2" strokeWidth="1" />
+        <path d="M3 10H10M44 10H52" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      </>
+    ),
+  },
+  {
+    op: '◆ 0/1',
+    name: 'route',
+    description: 'stepped branch · emerald 0 ok, dashed red 1 fail',
+    className: 'text-keyword',
+    spec: (
+      <>
+        <path
+          d="M4 6H20Q24 6 24 10V10Q24 14 28 14H40.5"
+          stroke="currentColor"
+          strokeWidth="1.9"
           strokeLinecap="round"
           fill="none"
         />
-        <path d="M40 5.5 51 10 40 14.5Z" fill="currentColor" />
+        <path d="M51 14 40 9.5 43 14 40 18.5Z" fill="currentColor" />
       </>
     ),
   },

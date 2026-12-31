@@ -28,6 +28,8 @@ export interface BranchNodeData {
   state: NodeState;
   rows: BranchRow[];
   accent?: string;
+  /** Which target port side has an incoming wire (controls filled vs hollow dot). */
+  incomingSides?: { left: boolean; top: boolean };
   /** Adds a path on the next free descriptor. */
   onAddBranch?: () => void;
   onMenu?: (clientX: number, clientY: number) => void;
@@ -131,7 +133,22 @@ function BranchNodeImpl({ data, selected }: NodeProps<BranchNodeData>) {
         </div>
       </div>
 
-      <Port type="target" side="top" offset={BRANCH_WIDTH / 2} tone="seq" />
+      <Port
+        id="in-left"
+        type="target"
+        side="left"
+        offset={42}
+        tone="seq"
+        filled={data.incomingSides?.left ?? true}
+      />
+      <Port
+        id="in-top"
+        type="target"
+        side="top"
+        offset={BRANCH_WIDTH / 2}
+        tone="seq"
+        filled={data.incomingSides?.top ?? false}
+      />
       {rows.map((row, i) => (
         <Port
           key={row.descriptor}

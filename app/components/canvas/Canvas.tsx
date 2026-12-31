@@ -32,6 +32,7 @@ import type { Point } from '../../lib/pointy/geometry';
 import { EventNode, type EventNodeData } from './EventNode';
 import { BranchNode, type BranchNodeData } from './BranchNode';
 import { GroupNode, type GroupNodeData } from './GroupNode';
+import { ParallelNode, type ParallelNodeData } from './ParallelNode';
 import { StagedNode, type StagedNodeData } from './StagedNode';
 import { Wire, type WireData } from './Wire';
 import { WirePopover } from './WirePopover';
@@ -49,11 +50,24 @@ import {
   branchPromotionHint,
   nextBranchDescriptor,
 } from './PendingConnectionLine';
+import { canvasClipboard, isTypingTarget } from './clipboard';
+
+function toFlowPosition(
+  screenPos: { x: number; y: number },
+  screenToFlowPosition: (pos: { x: number; y: number }) => { x: number; y: number },
+): { x: number; y: number } {
+  try {
+    return screenToFlowPosition(screenPos);
+  } catch {
+    return screenPos;
+  }
+}
 
 const nodeTypes = {
   event: EventNode,
   branch: BranchNode,
   group: GroupNode,
+  parallel: ParallelNode,
   staged: StagedNode,
 };
 const edgeTypes = { wire: Wire };
@@ -63,7 +77,14 @@ const GROUP_TOP_PAD = 30;
 const NODE_W = 200;
 const NODE_H = 82;
 
-export function Canvas({ store }: { store: PointyDocumentStore }) {
+export function Canvas({
+  store,
+  viewportKey,
+}: {
+  store: PointyDocumentStore;
+  /** localStorage key for persisting pan & zoom across page reloads. */
+  viewportKey?: string;
+}) {
   const {
     doc,
     flow,
@@ -73,6 +94,7 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
     selectEvent,
     selectWire,
     moveNode,
+    tidyLayout,
     patchEvent,
     stage,
     connect,
@@ -91,10 +113,188 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
     dismissNotice,
     changeWireOperator,
     disconnectWire,
+    selectedEvent,
+    undo,
+    redo,
+    canUndo,
+    canRedo,
   } = store;
 
-  const { screenToFlowPosition, zoomTo, fitView } = useReactFlow();
+  const { screenToFlowPosition, zoomTo, fitView, setViewport } = useReactFlow();
   const [menu, setMenu] = useState<{ nodeId: string; x: number; y: number } | null>(null);
+  const viewportRestoredRef = useRef(false);
+
+  // Restore pan & zoom from before refresh so the canvas stays exactly where
+  // the user left it (Excalidraw-style). Guarded by ref so it runs once per key.
+  useEffect(() => {
+    if (!viewportKey || viewportRestoredRef.current) return;
+    viewportRestoredRef.current = true;
+    try {
+      const raw = localStorage.getItem(viewportKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as { x?: unknown; y?: unknown; zoom?: unknown };
+      if (
+        typeof parsed.x === 'number' &&
+        Number.isFinite(parsed.x) &&
+        typeof parsed.y === 'number' &&
+        Number.isFinite(parsed.y) &&
+        typeof parsed.zoom === 'number' &&
+        Number.isFinite(parsed.zoom) &&
+        parsed.zoom >= 0.3 &&
+        parsed.zoom <= 2
+      ) {
+        setViewport({ x: parsed.x, y: parsed.y, zoom: parsed.zoom }, { duration: 0 });
+      }
+    } catch {
+      /* ignore malformed or unavailable storage */
+    }
+  }, [viewportKey, setViewport]);
+
+  const onMoveEnd = useCallback(
+    (_: unknown, vp: { x: number; y: number; zoom: number }) => {
+      if (!viewportKey) return;
+      try {
+        localStorage.setItem(
+          viewportKey,
+          JSON.stringify({
+            x: Math.round(vp.x * 10) / 10,
+            y: Math.round(vp.y * 10) / 10,
+            zoom: Math.round(vp.zoom * 1000) / 1000,
+          }),
+        );
+      } catch {
+        /* ignore private mode / quota errors */
+      }
+    },
+    [viewportKey],
+  );
+
+  const pointerPosRef = useRef<{ x: number; y: number } | null>(null);
+  const isPointerOverRef = useRef(false);
+  const pasteCountRef = useRef(1);
+  const lastPastedCursorRef = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const mod = e.metaKey || e.ctrlKey;
+      if (!mod) return;
+
+      if (isTypingTarget(e.target)) return;
+
+      const key = e.key.toLowerCase();
+
+      // Redo: ⌘⇧Z or ⌘Y
+      if ((key === 'z' && e.shiftKey) || (key === 'y' && !e.shiftKey)) {
+        e.preventDefault();
+        e.stopPropagation();
+        redo();
+        return;
+      }
+
+      // Undo: ⌘Z
+      if (key === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        undo();
+        return;
+      }
+
+      // Copy: ⌘C
+      if (key === 'c' && !e.shiftKey) {
+        if (selectedEvent) {
+          e.preventDefault();
+          e.stopPropagation();
+          const pos =
+            flow.nodes.find((n) => n.id === selectedEvent.id)?.position ??
+            doc.layout[selectedEvent.id];
+          canvasClipboard.copy(selectedEvent, pos);
+          pasteCountRef.current = 1;
+          lastPastedCursorRef.current = null;
+        }
+        return;
+      }
+
+      // Paste: ⌘V
+      if (key === 'v' && !e.shiftKey) {
+        const payload = canvasClipboard.paste();
+        if (payload) {
+          e.preventDefault();
+          e.stopPropagation();
+
+          let pastePosition: { x: number; y: number };
+
+          if (isPointerOverRef.current && pointerPosRef.current) {
+            const flowPos = toFlowPosition(pointerPosRef.current, screenToFlowPosition);
+            if (
+              lastPastedCursorRef.current &&
+              lastPastedCursorRef.current.x === pointerPosRef.current.x &&
+              lastPastedCursorRef.current.y === pointerPosRef.current.y
+            ) {
+              const offset = 40 * pasteCountRef.current;
+              pastePosition = {
+                x: flowPos.x - NODE_W / 2 + offset,
+                y: flowPos.y - NODE_H / 2 + offset,
+              };
+              pasteCountRef.current += 1;
+            } else {
+              lastPastedCursorRef.current = { ...pointerPosRef.current };
+              pasteCountRef.current = 1;
+              pastePosition = {
+                x: flowPos.x - NODE_W / 2,
+                y: flowPos.y - NODE_H / 2,
+              };
+            }
+          } else {
+            const basePos =
+              payload.originalId
+                ? (flow.nodes.find((n) => n.id === payload.originalId)?.position ??
+                  doc.layout[payload.originalId] ??
+                  payload.originalPosition)
+                : payload.originalPosition;
+
+            if (basePos) {
+              const offset = 40 * pasteCountRef.current;
+              pastePosition = {
+                x: basePos.x + offset,
+                y: basePos.y + offset,
+              };
+              pasteCountRef.current += 1;
+            } else {
+              pastePosition = { x: 200, y: 200 };
+            }
+          }
+
+          stage(payload, pastePosition);
+        }
+        return;
+      }
+
+      // Duplicate: ⌘D
+      if (key === 'd' && !e.shiftKey) {
+        if (selectedEventId) {
+          e.preventDefault();
+          e.stopPropagation();
+          duplicate(selectedEventId);
+        }
+        return;
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [
+    undo,
+    redo,
+    selectedEvent,
+    selectedEventId,
+    flow.nodes,
+    doc.layout,
+    screenToFlowPosition,
+    stage,
+    duplicate,
+  ]);
 
   /**
    * The selected wire's midpoint in flow coordinates — the popover's anchor.
@@ -211,6 +411,57 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
     return out;
   }, [doc.chain, flow.nodes]);
 
+  const parallelNodes = useMemo<Node<ParallelNodeData>[]>(() => {
+    const out: Node<ParallelNodeData>[] = [];
+    let i = 0;
+
+    for (const node of chainNodes(doc.chain)) {
+      if (node.kind !== 'parallel') continue;
+
+      const memberIds = new Set<string>();
+      for (const m of chainNodes(node)) {
+        if (m.kind === 'event') memberIds.add(m.ref.id);
+        if (m.kind === 'branch') memberIds.add(m.on.id);
+      }
+
+      const points = flow.nodes.filter((n) => memberIds.has(n.id)).map((n) => n.position);
+      if (points.length === 0) continue;
+
+      const padX = 22;
+      const padTop = 34;
+      const padBottom = 20;
+      const minX = Math.min(...points.map((p) => p.x)) - padX;
+      const minY = Math.min(...points.map((p) => p.y)) - padTop;
+      const maxX = Math.max(...points.map((p) => p.x + NODE_W)) + padX;
+      const maxY = Math.max(...points.map((p) => p.y + NODE_H)) + padBottom;
+
+      // Compute horizontal swimlane dividers between distinct stacked rows
+      const ys = [...new Set(points.map((p) => p.y))].sort((a, b) => a - b);
+      const laneDividers: number[] = [];
+      for (let k = 0; k < ys.length - 1; k++) {
+        const midY = (ys[k] + NODE_H + ys[k + 1]) / 2;
+        laneDividers.push(Math.round(midY - minY));
+      }
+
+      out.push({
+        id: `parallel-${i++}`,
+        type: 'parallel',
+        position: { x: minX, y: minY },
+        draggable: false,
+        selectable: false,
+        zIndex: 0,
+        data: {
+          memberCount: node.members.length,
+          laneDividers,
+          width: maxX - minX,
+          height: maxY - minY,
+        },
+      });
+    }
+
+    return out;
+  }, [doc.chain, flow.nodes]);
+
   /**
    * Sizes reactflow measured for each node, captured from the `dimensions`
    * changes it emits. `createNodeInternals` rebuilds its records from the
@@ -222,6 +473,37 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
    * a click always lands on the node it started on.
    */
   const dimsRef = useRef(new Map<string, { width: number; height: number }>());
+
+  /**
+   * Pick whether an edge entering a branch node attaches to its left edge or
+   * top edge based on relative node positions: left-to-right flows enter the
+   * left edge cleanly; nodes stacked directly above enter the top edge.
+   */
+  const branchTargetHandle = useCallback(
+    (sourceId: string, targetId: string): 'in-left' | 'in-top' | undefined => {
+      if (!branchRows.has(targetId)) return undefined;
+      const src = flow.nodes.find((n) => n.id === sourceId)?.position;
+      const tgt = flow.nodes.find((n) => n.id === targetId)?.position;
+      if (src && tgt && tgt.y - src.y > 110 && src.x > tgt.x - 100) {
+        return 'in-top';
+      }
+      return 'in-left';
+    },
+    [branchRows, flow.nodes],
+  );
+
+  const branchIncomingSides = useMemo(() => {
+    const map = new Map<string, { left: boolean; top: boolean }>();
+    for (const e of flow.edges) {
+      const handle = branchTargetHandle(e.source, e.target);
+      if (!handle) continue;
+      const cur = map.get(e.target) ?? { left: false, top: false };
+      if (handle === 'in-top') cur.top = true;
+      else cur.left = true;
+      map.set(e.target, cur);
+    }
+    return map;
+  }, [flow.edges, branchTargetHandle]);
 
   const derivedNodes = useMemo<Node[]>(() => {
     const eventNodes: Node[] = flow.nodes.map((n) => {
@@ -254,6 +536,7 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
             ref: n.ref,
             state,
             rows,
+            incomingSides: branchIncomingSides.get(n.id),
             onAddBranch: () => addBranch(n.id),
             onMenu: (x, y) => openMenuFor(n.id, x, y),
           } satisfies BranchNodeData,
@@ -269,13 +552,13 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
         data: {
           ref: n.ref,
           state,
-          accent: n.ref.meta ? 'bg-keyword' : n.ref.namespace === 'hub' ? 'bg-seq' : 'bg-keyword',
+          accent: n.ref.meta ? 'bg-keyword/75' : n.ref.namespace === 'hub' ? 'bg-seq/75' : 'bg-edge-strong',
           onMenu: (x, y) => openMenuFor(n.id, x, y),
         } satisfies EventNodeData,
       };
     });
 
-    const out = [...groupNodes, ...eventNodes];
+    const out = [...parallelNodes, ...groupNodes, ...eventNodes];
 
     for (const id of [...dimsRef.current.keys()]) {
       if (!out.some((n) => n.id === id)) dimsRef.current.delete(id);
@@ -295,6 +578,8 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
     errorIds,
     selectedEventId,
     groupNodes,
+    parallelNodes,
+    branchIncomingSides,
     patchEvent,
     discard,
     addBranch,
@@ -319,11 +604,12 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
         source: e.source,
         target: e.target,
         sourceHandle: e.operator === 'branch' ? `d${e.descriptor}` : undefined,
+        targetHandle: branchTargetHandle(e.source, e.target),
         type: 'wire',
         selected: selectedWire?.id === e.id,
         data: { operator: e.operator, descriptor: e.descriptor, onMidpoint: onWireMidpoint },
       })),
-    [flow.edges, selectedWire, onWireMidpoint],
+    [flow.edges, selectedWire, onWireMidpoint, branchTargetHandle],
   );
 
   const onNodesChange = useCallback(
@@ -555,6 +841,20 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
       },
       { id: '__sep', label: '' },
       {
+        id: 'copy',
+        label: 'Copy',
+        shortcut: '⌘C',
+        glyph: '📋',
+        onSelect: close((nodeId) => {
+          if (ref) {
+            const pos = flow.nodes.find((n) => n.id === nodeId)?.position ?? doc.layout[nodeId];
+            canvasClipboard.copy(ref, pos);
+            pasteCountRef.current = 1;
+            lastPastedCursorRef.current = null;
+          }
+        }),
+      },
+      {
         id: 'duplicate',
         label: 'Duplicate',
         shortcut: '⌘D',
@@ -593,6 +893,16 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
     return (
       <div
         className="relative h-full w-full"
+        onPointerEnter={() => {
+          isPointerOverRef.current = true;
+        }}
+        onPointerLeave={() => {
+          isPointerOverRef.current = false;
+        }}
+        onPointerMove={(e) => {
+          pointerPosRef.current = { x: e.clientX, y: e.clientY };
+          isPointerOverRef.current = true;
+        }}
         onDragOver={(e) => {
           e.preventDefault();
           e.dataTransfer.dropEffect = 'copy';
@@ -600,7 +910,13 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
         onDrop={onDrop}
       >
         <EmptyState />
-        <ToolPill />
+        <ToolPill
+        onUndo={undo}
+        onRedo={redo}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        onTidy={tidyLayout}
+      />
         <OperatorLegend />
         <Notice message={notice} onDismiss={dismissNotice} />
       </div>
@@ -608,7 +924,19 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
   }
 
   return (
-    <div className="relative h-full w-full">
+    <div
+      className="relative h-full w-full"
+      onPointerEnter={() => {
+        isPointerOverRef.current = true;
+      }}
+      onPointerLeave={() => {
+        isPointerOverRef.current = false;
+      }}
+      onPointerMove={(e) => {
+        pointerPosRef.current = { x: e.clientX, y: e.clientY };
+        isPointerOverRef.current = true;
+      }}
+    >
       <ReactFlow
         nodes={rfNodes}
         edges={rfEdges}
@@ -638,11 +966,15 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
           openMenuFor(node.id, e.clientX, e.clientY);
           selectEvent(node.id);
         }}
+        onNodeClick={(_, node) => {
+          selectEvent(node.id);
+        }}
         onPaneClick={() => {
           selectEvent(null);
           selectWire(null);
           setMenu(null);
         }}
+        onMoveEnd={onMoveEnd}
         proOptions={{ hideAttribution: true }}
         minZoom={0.3}
         maxZoom={2}
@@ -653,13 +985,19 @@ export function Canvas({ store }: { store: PointyDocumentStore }) {
             stays legible on both grounds. */}
         <Background
           variant={BackgroundVariant.Dots}
-          gap={22}
-          size={1}
-          color="var(--text-tertiary)"
+          gap={24}
+          size={1.2}
+          color="var(--canvas-dot)"
         />
       </ReactFlow>
 
-      <ToolPill />
+      <ToolPill
+        onUndo={undo}
+        onRedo={redo}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        onTidy={tidyLayout}
+      />
       <OperatorLegend />
 
       <Notice message={notice} onDismiss={dismissNotice} />
