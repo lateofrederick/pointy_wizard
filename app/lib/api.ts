@@ -52,6 +52,26 @@ export interface EventHubOrganization {
   role?: string;
 }
 
+export interface EventHubPublishInput {
+  name: string;
+  scope?: string;
+  version: string;
+  summary: string;
+  license: string;
+  kind: string;
+  source: string;
+  definitions?: Record<string, { filename: string; source: string }>;
+}
+
+export interface EventHubPublishResult {
+  coordinate: string;
+  version: string;
+  checksum: string;
+  archiveBytes: number;
+  fileCount: number;
+  upstream?: unknown;
+}
+
 export interface SessionUser {
   id: string;
   email: string;
@@ -192,6 +212,18 @@ export const api = {
 
   eventHubOrganizations: () =>
     request<{ organizations: EventHubOrganization[] }>('/api/eventhub/organizations'),
+
+  eventHubPublishPreview: (payload: EventHubPublishInput) =>
+    request<EventHubPublishResult>('/api/eventhub/publish/preview', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  eventHubPublish: (payload: EventHubPublishInput) =>
+    request<EventHubPublishResult>('/api/eventhub/publish', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };
 
 export type { PipelineSummary, GrantView, GrantScope };

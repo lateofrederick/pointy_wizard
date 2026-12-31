@@ -1,6 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  api,
+  ApiError,
+  type EventHubConnection,
+  type EventHubOrganization,
+  type EventHubPublishResult,
+} from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { events, highlight, TOKEN_CLASS } from '../../lib/pointy';
 import { useSession } from '../../lib/session';
@@ -57,12 +64,98 @@ export function PublishModal({
   const [placeOnCanvas, setPlaceOnCanvas] = useState(true);
   const [attempted, setAttempted] = useState(false);
 
-  const lines = useMemo(() => highlight(source), [source]);
-  const orgLabel = user ? (user.name?.trim() || user.email) : 'no account';
+  const [ehConnection, setEhConnection] = useState<EventHubConnection | null>(null);
+  const [orgs, setOrgs] = useState<EventHubOrganization[]>([]);
+  const [selectedScope, setSelectedScope] = useState('');
+  const [scopeMenuOpen, setScopeMenuOpen] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [previewResult, setPreviewResult] = useState<EventHubPublishResult | null>(null);
+  const [publishedResult, setPublishedResult] = useState<EventHubPublishResult | null>(null);
+  const [publishError, setPublishError] = useState<string | null>(null);
 
-  // One honest answer to every press that needs the registry: Publish, ⌘↵,
-  // and opening either select, which would otherwise fail silently.
-  const attempt = useCallback(() => setAttempted(true), []);
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    api
+      .eventHubConnection()
+      .then(({ connection }) => {
+        if (!active) return;
+        setEhConnection(connection);
+        if (connection.connected) {
+          return api.eventHubOrganizations().then(({ organizations }) => {
+            if (!active) return;
+            setOrgs(organizations ?? []);
+          });
+        }
+      })
+      .catch(() => {
+        /* Go backend offline — stay in honest preview-only mode */
+      });
+    return () => {
+      active = false;
+    };
+  }, [user]);
+
+  const lines = useMemo(() => highlight(source), [source]);
+  const orgLabel = selectedScope
+    ? `@${selectedScope}`
+    : ehConnection?.connected
+      ? ehConnection.username || ehConnection.email || 'personal'
+      : user
+        ? user.name?.trim() || user.email
+        : 'no account';
+  const liveConnected = Boolean(user && ehConnection?.connected);
+  const coordinatePreview = selectedScope
+    ? `hub::@${selectedScope}/${doc.name}@${version || '0.0.0'}`
+    : `hub::${doc.name}@${version || '0.0.0'}`;
+
+  const buildPayload = useCallback(
+    () => ({
+      name: doc.name,
+      scope: selectedScope || undefined,
+      version: version.trim(),
+      summary: summary.trim(),
+      license: 'Apache-2.0',
+      kind,
+      source,
+      definitions: doc.definitions,
+    }),
+    [doc.name, doc.definitions, selectedScope, version, summary, kind, source],
+  );
+
+  const runPreview = useCallback(async () => {
+    if (!liveConnected || publishing) return;
+    setPublishing(true);
+    setPublishError(null);
+    setPreviewResult(null);
+    try {
+      const res = await api.eventHubPublishPreview(buildPayload());
+      setPreviewResult(res);
+    } catch (e) {
+      setPublishError(e instanceof ApiError ? e.message : 'Preview validation failed.');
+    } finally {
+      setPublishing(false);
+    }
+  }, [liveConnected, publishing, buildPayload]);
+
+  const attempt = useCallback(async () => {
+    if (!liveConnected) {
+      setAttempted(true);
+      return;
+    }
+    if (publishing) return;
+    setPublishing(true);
+    setPublishError(null);
+    try {
+      const res = await api.eventHubPublish(buildPayload());
+      setPublishedResult(res);
+      setPreviewResult(null);
+    } catch (e) {
+      setPublishError(e instanceof ApiError ? e.message : 'Could not publish package.');
+    } finally {
+      setPublishing(false);
+    }
+  }, [liveConnected, publishing, buildPayload]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -114,9 +207,11 @@ export function PublishModal({
               </span>
               <p className="font-mono text-[12px] text-primary">{doc.name}</p>
               <p className="font-sans text-[9.5px] text-tertiary">
-                {user
-                  ? `Connected as ${user.email} · no organisation exists yet`
-                  : 'Not signed in · publishing would ask you to sign in'}
+                {liveConnected
+                  ? `Connected to EventHub as ${ehConnection?.username || ehConnection?.email}`
+                  : user
+                    ? `Connected as ${user.email} · no organisation exists yet`
+                    : 'Not signed in · publishing would ask you to sign in'}
               </p>
             </div>
 
@@ -155,13 +250,64 @@ export function PublishModal({
               hint="semver · must increase on each publish"
             />
 
-            <Field
-              label="Visibility"
-              kind="select"
-              value={`Organisation — ${orgLabel}`}
-              hint="There are no organisations yet, so this is the only visibility on offer."
-              onOpenOptions={attempt}
-            />
+            <div className="relative">
+              <Field
+                label="Visibility"
+                kind="select"
+                value={
+                  selectedScope
+                    ? `Organisation — @${selectedScope}`
+                    : liveConnected
+                      ? `Personal — ${ehConnection?.username || orgLabel}`
+                      : `Organisation — ${orgLabel}`
+                }
+                hint={
+                  liveConnected
+                    ? orgs.length > 0
+                      ? 'Choose your personal namespace or an EventHub organisation.'
+                      : 'Publishing under your personal EventHub namespace.'
+                    : 'There are no organisations yet, so this is the only visibility on offer.'
+                }
+                onOpenOptions={
+                  liveConnected && orgs.length > 0
+                    ? () => setScopeMenuOpen((o) => !o)
+                    : attempt
+                }
+              />
+              {scopeMenuOpen && orgs.length > 0 && (
+                <div className="absolute left-0 top-full z-20 mt-1 flex w-full flex-col rounded-[6px] border border-edge bg-bg-raised p-1 shadow-raised">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedScope('');
+                      setScopeMenuOpen(false);
+                    }}
+                    className={cn(
+                      'cursor-pointer rounded-[4px] px-2 py-1.5 text-left font-mono text-[11px] hover:bg-neutral-tint',
+                      selectedScope === '' ? 'font-medium text-primary' : 'text-secondary',
+                    )}
+                  >
+                    Personal ({ehConnection?.username || 'account'})
+                  </button>
+                  {orgs.map((o) => (
+                    <button
+                      key={o.slug}
+                      type="button"
+                      onClick={() => {
+                        setSelectedScope(o.slug);
+                        setScopeMenuOpen(false);
+                      }}
+                      className={cn(
+                        'cursor-pointer rounded-[4px] px-2 py-1.5 text-left font-mono text-[11px] hover:bg-neutral-tint',
+                        selectedScope === o.slug ? 'font-medium text-primary' : 'text-secondary',
+                      )}
+                    >
+                      @{o.slug} · {o.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
 
             <div className="h-1" />
 
@@ -247,7 +393,7 @@ export function PublishModal({
             </div>
             <div className="mt-1.5 rounded-[7px] border border-edge bg-bg-canvas px-3 py-2.5">
               <p className="font-mono text-[10.5px] text-code">
-                {`hub::${doc.name}@${version || '0.0.0'}`}
+                {coordinatePreview}
               </p>
               <div className="mt-2 flex items-center gap-1.5">
                 <span className="font-sans text-[9px] text-tertiary">available to</span>
@@ -258,7 +404,33 @@ export function PublishModal({
           </section>
         </div>
 
-        {attempted && (
+        {publishedResult && (
+          <div className="shrink-0 border-t border-edge px-[22px] py-3">
+            <Callout tone="success" title={`Published hub::${publishedResult.coordinate}@${publishedResult.version}`}>
+              Uploaded {publishedResult.fileCount} files ({publishedResult.archiveBytes} B ·{' '}
+              {publishedResult.checksum.slice(0, 19)}…) to EventHub.
+            </Callout>
+          </div>
+        )}
+
+        {previewResult && !publishedResult && (
+          <div className="shrink-0 border-t border-edge px-[22px] py-3">
+            <Callout tone="info" title="Package validated by EventHub">
+              Ready to publish hub::{previewResult.coordinate}@{previewResult.version} (
+              {previewResult.fileCount} files · {previewResult.archiveBytes} B).
+            </Callout>
+          </div>
+        )}
+
+        {publishError && (
+          <div className="shrink-0 border-t border-edge px-[22px] py-3">
+            <Callout tone="error" title="EventHub publish failed">
+              {publishError}
+            </Callout>
+          </div>
+        )}
+
+        {attempted && !liveConnected && (
           <div className="shrink-0 border-t border-edge px-[22px] py-3">
             <Callout tone="warning" title="Publishing is not wired up yet">
               There is no EventHub registry service behind this dialog, so nothing was published
@@ -270,12 +442,20 @@ export function PublishModal({
 
         <footer className="flex shrink-0 flex-wrap items-center gap-3 border-t border-edge px-[22px] py-4">
           <p className="flex items-center gap-1.5 font-sans text-[10px] text-tertiary">
-            <span aria-hidden className="text-warn">
-              ⚠
+            <span aria-hidden className={liveConnected ? 'text-ok' : 'text-warn'}>
+              {liveConnected ? '✓' : '⚠'}
             </span>
-            Preview only · there is no registry to check against
+            {liveConnected
+              ? `Connected to EventHub · ${Object.keys(doc.definitions).length + 2} archive files`
+              : 'Preview only · there is no registry to check against'}
           </p>
           <span className="flex-1" />
+
+          {liveConnected && (
+            <Button kind="secondary" onClick={runPreview} disabled={publishing}>
+              {publishing ? 'Checking…' : 'Validate'}
+            </Button>
+          )}
 
           <button
             type="button"
@@ -301,8 +481,8 @@ export function PublishModal({
           <Button kind="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button kind="primary" shortcut="⌘↵" onClick={attempt}>
-            Publish
+          <Button kind="primary" shortcut="⌘↵" onClick={attempt} disabled={publishing}>
+            {publishing ? 'Publishing…' : 'Publish'}
           </Button>
         </footer>
       </div>
