@@ -60,11 +60,27 @@ export const api = {
 
   listPipelines: () => request<{ pipelines: PipelineSummary[] }>('/api/pipelines'),
 
-  createPipeline: (name: string, source?: string) =>
-    request<{ pipeline: PipelineSummary }>('/api/pipelines', {
+  createPipeline: (
+    nameOrPayload:
+      | string
+      | {
+          name: string;
+          source?: string;
+          layout?: PointyDocument['layout'];
+          definitions?: PointyDocument['definitions'];
+          sources?: PointyDocument['sources'];
+        },
+    source?: string,
+  ) => {
+    const body =
+      typeof nameOrPayload === 'string'
+        ? { name: nameOrPayload, source }
+        : nameOrPayload;
+    return request<{ pipeline: PipelineSummary }>('/api/pipelines', {
       method: 'POST',
-      body: JSON.stringify({ name, source }),
-    }),
+      body: JSON.stringify(body),
+    });
+  },
 
   getPipeline: (id: string) =>
     request<{ pipeline: { id: string; updatedAt: string; document: PointyDocument } }>(

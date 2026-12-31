@@ -797,6 +797,12 @@ Node ids (3:2) open in Figma via ?node-id=3-2
 
 == UNDESIGNED — needs design before planning ==                              §11
 
+[x] Stable event identity & layout persistence across reloads (Feature 3):
+    Deterministic occurrence IDs (`occ_${namespace}__${name}_${count}`) in parse.ts.
+    Layout positions round-trip across emit() and parse() perfectly, surviving reloads.
+    Fallback cascade in flow.ts (exact ID -> occurrence key -> name fallback -> autoPosition).
+    Reconcile layout in document.ts mirrors staged and renamed positions across saves.
+    Test suite in layoutRoundTrip.test.ts verifies round trip and CFG reuse.
 [ ] Definition links in the round-trip. ref.definitionId exists only in
     memory: .pointy has no syntax for it and the server has no column, so
     every reload re-parses a link-less doc. lib/definitionCache.ts bridges
@@ -809,10 +815,17 @@ Node ids (3:2) open in Figma via ?node-id=3-2
     id minting is a language-level decision (occurrence ids distinguish
     CFG-reuse nodes, duplicateEvent clones names on purpose) — do not
     change it casually.
+[x] Import flow: paste/upload -> parse -> canvas (Feature 2):
+    ImportModal supporting file drag-and-drop (.pointy/.pty/.txt) and raw source paste.
+    Live syntax validation (tryParse) and semantic diagnostics (lint).
+    Connected to "↑ Import .pointy" on /pipelines (creates pipeline in DB) and editor TopBar.
+[x] Undo/redo and copy/paste on the canvas (Feature 1):
+    Document history stack (past, present, future) with 50-snapshot cap in useDocumentHistory.ts.
+    Keyboard shortcuts ⌘Z (undo), ⌘⇧Z / ⌘Y (redo), ⌘C (copy), ⌘V (paste), ⌘D (duplicate).
+    Subtle ↩ / ↪ controls integrated into canvas ToolPill. Typing guards ignore shortcuts in inputs/Monaco.
+[ ] Multi-select on the canvas: box/marquee selection and moving multiple nodes.
 [ ] Browsing EventHub: results, component detail, versions, install
 [ ] Run history: list of runs, per-event logs, traceback drill-down
-[ ] Import flow: paste/upload -> parse -> canvas
-[ ] Undo/redo, multi-select, copy/paste on the canvas
 
 
 == TRAPS — re-read before touching the model ==                              §12

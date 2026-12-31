@@ -92,7 +92,8 @@ function scan(source: string): Line[] {
   }));
 }
 
-function span(line: Line): Pick<PythonDiagnostic, 'line' | 'column' | 'endColumn'> {
+function span(line?: Line): Pick<PythonDiagnostic, 'line' | 'column' | 'endColumn'> {
+  if (!line) return { line: 1, column: 1, endColumn: 2 };
   return { line: line.n, column: 1, endColumn: Math.max(line.code.length + 1, 2) };
 }
 

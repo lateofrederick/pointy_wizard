@@ -110,11 +110,11 @@ describe('applyDefinitionSnapshot', () => {
     const snap = snapshotDefinitions(linked.doc);
     expect(snap.links).toEqual({ 'local::DoWork': 'do_work.py' });
 
-    // emit has no definitionId syntax, and parse mints new ids — the exact
-    // round trip a refresh performs.
+    // emit has no definitionId syntax; parse produces deterministic occurrence ids
+    // across the round trip.
     const reloaded = tryParse(emit(linked.doc), 't');
     if (!reloaded.ok) throw new Error(reloaded.error);
-    expect(events(reloaded.doc.chain)[0].id).not.toBe(events(linked.doc.chain)[0].id);
+    expect(events(reloaded.doc.chain)[0].id).toBe(events(linked.doc.chain)[0].id);
 
     const merged = applyDefinitionSnapshot(reloaded.doc, snap);
     expect(events(merged.chain)[0].definitionId).toBe('do_work.py');

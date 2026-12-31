@@ -6,7 +6,7 @@ import { tryParse } from '../../lib/pointy/parse';
 import { lint } from '../../lib/pointy/lint';
 import { lintDefinitions } from '../../lib/definition/lintDefinition';
 import { events } from '../../lib/pointy/walk';
-import { emptyDocument, type Chain } from '../../types/pointy';
+import { emptyDocument, type Chain, type PointyDocument } from '../../types/pointy';
 
 export const runtime = 'nodejs';
 
@@ -92,6 +92,9 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as {
     name?: string;
     source?: string;
+    layout?: PointyDocument['layout'];
+    definitions?: PointyDocument['definitions'];
+    sources?: PointyDocument['sources'];
   } | null;
 
   const name = (body?.name ?? 'untitled').trim() || 'untitled';
@@ -117,9 +120,9 @@ export async function POST(request: Request) {
     ownerId: user.id,
     name,
     source,
-    layout: {},
-    definitions: {},
-    sources: [],
+    layout: body?.layout ?? {},
+    definitions: body?.definitions ?? {},
+    sources: body?.sources ?? [],
     createdAt: now,
     updatedAt: now,
   };
