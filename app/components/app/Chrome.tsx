@@ -37,8 +37,8 @@ export function AccountBar({
   return (
     <header className="relative flex h-14 shrink-0 items-center gap-3 border-b border-edge-subtle bg-bg-surface px-[22px]">
       <Link href="/pipelines" className="flex items-center gap-3">
-        <span className="grid h-[26px] w-[26px] place-items-center rounded-[7px] bg-seq">
-          <span aria-hidden className="font-mono text-[12px] font-medium text-bg-sunken">
+        <span className="grid h-[26px] w-[26px] place-items-center rounded-[6px] bg-action-primary">
+          <span aria-hidden className="font-mono text-[12px] font-medium text-action-primary-fg">
             ▸
           </span>
         </span>
@@ -56,7 +56,7 @@ export function AccountBar({
         className={cn(
           'h-8 w-[192px] rounded-[6px] border border-edge bg-bg-sunken px-3',
           'font-sans text-[10.5px] text-primary outline-none',
-          'placeholder:text-tertiary focus:border-seq',
+          'placeholder:text-tertiary focus:border-edge-strong',
         )}
       />
 
@@ -67,7 +67,7 @@ export function AccountBar({
         onClick={() => setMenuOpen((o) => !o)}
         aria-expanded={menuOpen}
         aria-label={`Account menu for ${user.email}`}
-        className="h-[26px] w-[26px] cursor-pointer rounded-[6px] bg-flow font-sans text-[11px] font-medium text-white"
+        className="h-[26px] w-[26px] cursor-pointer rounded-[6px] border border-edge-strong bg-bg-raised font-sans text-[11px] font-medium text-primary hover:bg-neutral-tint"
       >
         {initial(user)}
       </button>
@@ -144,7 +144,7 @@ function RailItem({
     <>
       <span
         aria-hidden
-        className={cn('w-3.5 font-mono text-[11px] font-medium', active ? 'text-seq' : '')}
+        className={cn('w-3.5 font-mono text-[11px] font-medium', active ? 'text-primary' : '')}
       >
         {glyph}
       </span>
@@ -171,7 +171,7 @@ function RailItem({
       href={href}
       className={cn(
         shape,
-        active ? 'bg-seq-tint text-seq' : 'text-secondary hover:bg-neutral-tint',
+        active ? 'bg-neutral-tint text-primary' : 'text-secondary hover:bg-neutral-tint hover:text-primary',
       )}
     >
       {body}

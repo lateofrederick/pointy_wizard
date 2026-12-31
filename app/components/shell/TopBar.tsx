@@ -33,6 +33,7 @@ export function TopBar({
   onSave,
   saveLabel = 'Save',
   onExport,
+  onImport,
   onPublish,
   runView = 'source',
   onRun,
@@ -50,6 +51,7 @@ export function TopBar({
   /** "Save", "Save to my pipelines", or "Sign in to save" — see AppShell. */
   saveLabel?: string;
   onExport?: () => void;
+  onImport?: () => void;
   /** Opens the Publish to EventHub modal — an inert shell, see PublishModal. */
   onPublish?: () => void;
   /** Which label the Run button wears — 'run' while RUN OUTPUT is open. */
@@ -67,9 +69,9 @@ export function TopBar({
       <Link
         href="/pipelines"
         aria-label="Back to your pipelines"
-        className="grid h-[26px] w-[26px] place-items-center rounded-[7px] bg-seq"
+        className="grid h-[26px] w-[26px] place-items-center rounded-[6px] bg-action-primary transition-colors hover:bg-action-primary-hover"
       >
-        <span aria-hidden className="font-mono text-[12px] font-medium text-bg-sunken">
+        <span aria-hidden className="font-mono text-[12px] font-medium text-action-primary-fg">
           ▸
         </span>
       </Link>
@@ -80,7 +82,7 @@ export function TopBar({
         className="font-mono text-[13px] font-medium text-primary"
         inputClassName="font-mono text-[13px] font-medium"
       />
-      {dirty && <span aria-label="Unsaved changes" className="text-[8px] text-seq">●</span>}
+      {dirty && <span aria-label="Unsaved changes" className="text-[8px] text-warn">●</span>}
       <span className="font-sans text-[10.5px] text-tertiary">
         {saving
           ? 'Saving…'
@@ -113,6 +115,12 @@ export function TopBar({
       <Button kind="secondary" onClick={onExport}>
         ↓ Export .pointy
       </Button>
+
+      {onImport && (
+        <Button kind="secondary" onClick={onImport}>
+          ↑ Import .pointy
+        </Button>
+      )}
 
       {/* Open to anyone, signed out included — like the rest of the editor.
           What is gated is the publish itself, and the modal says so. */}
@@ -147,7 +155,7 @@ export function TopBar({
       {user && (
         <Link
           href="/pipelines"
-          className="grid h-[26px] w-[26px] place-items-center rounded-[6px] bg-flow font-sans text-[11px] font-medium text-white"
+          className="grid h-[26px] w-[26px] place-items-center rounded-[6px] border border-edge-strong bg-bg-raised font-sans text-[11px] font-medium text-primary hover:bg-neutral-tint"
           aria-label="Your pipelines"
         >
           {(user.name?.trim() || user.email).slice(0, 1).toUpperCase()}

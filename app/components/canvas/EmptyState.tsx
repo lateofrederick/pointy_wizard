@@ -45,7 +45,7 @@ export function EmptyState() {
             >
               <span
                 aria-hidden
-                className="mt-[1px] font-mono text-[13px] leading-none text-seq"
+                className="mt-[1px] grid h-6 w-6 shrink-0 place-items-center rounded-[5px] border border-edge bg-bg-raised font-mono text-[11px] leading-none text-secondary"
               >
                 {h.glyph}
               </span>

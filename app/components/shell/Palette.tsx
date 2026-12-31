@@ -316,13 +316,13 @@ function BlankTile() {
       role="button"
       tabIndex={0}
       {...dragProps({ name: 'NewEvent', namespace: 'local' })}
-      className="flex cursor-grab items-center gap-2 rounded-[6px] border border-dashed border-seq/60 px-[9px] py-2"
+      className="flex cursor-grab items-center gap-2 rounded-[6px] border border-dashed border-edge-strong bg-bg-sunken/50 px-[9px] py-2 transition-colors hover:border-primary/50 hover:bg-bg-raised"
     >
-      <span aria-hidden className="font-sans text-[11px] text-seq/80">
+      <span aria-hidden className="font-sans text-[11px] text-secondary">
         ＋
       </span>
       <div className="min-w-0 flex-1">
-        <p className="font-mono text-[11.5px] font-medium text-seq">Blank event</p>
+        <p className="font-mono text-[11.5px] font-medium text-primary">Blank event</p>
         <p className="font-sans text-[10px] text-tertiary">Drag onto the canvas to name it</p>
       </div>
     </div>

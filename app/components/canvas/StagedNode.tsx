@@ -67,7 +67,7 @@ function StagedNodeImpl({ data }: NodeProps<StagedNodeData>) {
   return (
     <div
       style={{ width: NODE_WIDTH }}
-      className="relative rounded-[9px] border border-dashed border-seq bg-bg-raised shadow-raised"
+      className="relative rounded-[9px] border border-dashed border-edge-strong bg-bg-raised shadow-raised"
     >
       <div className="flex flex-col gap-[7px] px-3 pt-[9px] pb-[11px]">
         <div className="flex items-center gap-1.5">
@@ -102,14 +102,14 @@ function StagedNodeImpl({ data }: NodeProps<StagedNodeData>) {
             }}
             aria-label="Event name"
             placeholder="EventName"
-            className="w-full rounded-[5px] border border-seq/70 bg-bg-sunken px-2 py-1 font-mono text-[12px] text-primary outline-none placeholder:text-disabled"
+            className="w-full rounded-[5px] border border-edge-strong bg-bg-sunken px-2 py-1 font-mono text-[12px] text-primary outline-none placeholder:text-disabled focus:border-primary/70"
           />
         ) : (
           <button
             type="button"
             onClick={reenter}
             title="Click to rename"
-            className="w-full cursor-text rounded-[5px] border border-transparent bg-bg-sunken px-2 py-1 text-left font-mono text-[12px] text-primary outline-none hover:border-seq/40"
+            className="w-full cursor-text rounded-[5px] border border-transparent bg-bg-sunken px-2 py-1 text-left font-mono text-[12px] text-primary outline-none hover:border-edge-strong"
           >
             {data.ref.name}
           </button>

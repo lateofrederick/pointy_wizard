@@ -1,10 +1,11 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError, type PipelineSummary, type SessionUser } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { Chip } from '../ui';
+import { ImportModal } from '../shell/ImportModal';
 import { AccountBar, Rail } from './Chrome';
 
 /**
@@ -34,13 +35,13 @@ const FILTERS: { id: Filter; label: string }[] = [
 
 export function PipelineList({ user }: { user: SessionUser }) {
   const router = useRouter();
-  const fileInput = useRef<HTMLInputElement>(null);
 
   const [pipelines, setPipelines] = useState<PipelineSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [busy, setBusy] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -82,22 +83,6 @@ export function PipelineList({ user }: { user: SessionUser }) {
     }
   }
 
-  async function importFile(file: File) {
-    setBusy(true);
-    setError(null);
-    try {
-      const source = await file.text();
-      const name = file.name.replace(/\.pointy$/i, '') || 'imported';
-      const { pipeline } = await api.createPipeline(name, source);
-      router.push(`/pipelines/${pipeline.id}`);
-    } catch (e) {
-      // A rejected import is the parser's verdict, and it names the line —
-      // show it verbatim rather than a generic failure.
-      setError(e instanceof ApiError ? e.message : 'Could not read that file.');
-      setBusy(false);
-    }
-  }
-
   async function remove(id: string) {
     setPipelines((current) => (current ?? []).filter((p) => p.id !== id));
     try {
@@ -124,22 +109,10 @@ export function PipelineList({ user }: { user: SessionUser }) {
 
             <span className="flex-1" />
 
-            <input
-              ref={fileInput}
-              type="file"
-              accept=".pointy,text/plain"
-              hidden
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                // Reset first: picking the same file twice must fire again.
-                e.target.value = '';
-                if (file) void importFile(file);
-              }}
-            />
             <button
               type="button"
               disabled={busy}
-              onClick={() => fileInput.current?.click()}
+              onClick={() => setImportOpen(true)}
               className={cn(
                 'h-9 cursor-pointer rounded-[6px] border border-edge-strong px-4',
                 'font-sans text-[11.5px] text-secondary hover:bg-neutral-tint hover:text-primary',
@@ -153,8 +126,8 @@ export function PipelineList({ user }: { user: SessionUser }) {
               disabled={busy}
               onClick={createNew}
               className={cn(
-                'h-9 cursor-pointer rounded-[6px] bg-seq px-[18px]',
-                'font-sans text-[11.5px] font-medium text-bg-sunken hover:bg-seq-hover',
+                'h-9 cursor-pointer rounded-[6px] bg-action-primary px-[18px]',
+                'font-sans text-[11.5px] font-medium text-action-primary-fg hover:bg-action-primary-hover',
                 busy && 'cursor-not-allowed opacity-50',
               )}
             >
@@ -223,6 +196,16 @@ export function PipelineList({ user }: { user: SessionUser }) {
           </p>
         </main>
       </div>
+
+      {importOpen && (
+        <ImportModal
+          onClose={() => setImportOpen(false)}
+          onSuccess={(pipeline) => {
+            setImportOpen(false);
+            router.push(`/pipelines/${pipeline.id}`);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -249,7 +232,7 @@ function Row({
       className={cn(
         'flex h-[66px] cursor-pointer items-center rounded-[8px] border border-edge-subtle',
         'bg-bg-surface px-[18px] hover:border-edge-strong',
-        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-seq',
+        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-focus',
       )}
     >
       <div className="flex min-w-0 flex-1 flex-col gap-[5px] pr-4">

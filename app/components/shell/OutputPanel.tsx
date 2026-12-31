@@ -177,7 +177,7 @@ export function OutputPanel({
                         <button
                           type="button"
                           onClick={() => onFix?.(d)}
-                          className="mt-1 cursor-pointer font-sans text-[9.5px] font-medium text-seq hover:underline"
+                          className="mt-1 cursor-pointer font-sans text-[9.5px] font-medium text-primary underline-offset-4 hover:underline"
                         >
                           {d.fix.label}
                         </button>
@@ -199,7 +199,7 @@ function PanelAction({ label, onClick }: { label: string; onClick?: () => void }
     <button
       type="button"
       onClick={onClick}
-      className="cursor-pointer rounded-[5px] border border-edge px-2.5 py-1 font-sans text-[10px] text-secondary hover:text-primary"
+      className="cursor-pointer rounded-[5px] border border-edge bg-bg-raised px-2.5 py-1 font-sans text-[10px] text-secondary hover:border-edge-strong hover:text-primary"
     >
       {label}
     </button>

@@ -166,7 +166,7 @@ export function NewEventModal({ store, onClose }: { store: PointyDocumentStore; 
                 className={cn(
                   'flex flex-1 cursor-pointer flex-col gap-[3px] rounded-[7px] border px-3 py-[11px] text-left',
                   template === t.id
-                    ? 'border-seq bg-seq-tint'
+                    ? 'border-primary bg-neutral-tint'
                     : 'border-edge bg-bg-raised hover:border-edge-strong',
                 )}
               >
@@ -316,7 +316,7 @@ export function NewEventModal({ store, onClose }: { store: PointyDocumentStore; 
             <span
               className={cn(
                 'grid h-[14px] w-[14px] place-items-center rounded-[4px] font-sans text-[9px] font-medium',
-                placeOnCanvas ? 'bg-seq text-bg-sunken' : 'border border-edge-strong',
+                placeOnCanvas ? 'bg-action-primary text-action-primary-fg' : 'border border-edge-strong',
               )}
             >
               {placeOnCanvas ? '✓' : ''}
@@ -379,7 +379,7 @@ function SelectField({
               }}
               className={cn(
                 'cursor-pointer rounded-[4px] px-2 py-1.5 text-left font-mono text-[11.5px] hover:bg-neutral-tint',
-                option === value ? 'text-seq' : 'text-code',
+                option === value ? 'font-medium text-primary' : 'text-code',
               )}
             >
               {option}

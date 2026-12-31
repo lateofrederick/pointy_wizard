@@ -15,10 +15,10 @@ import { cn } from '../../lib/cn';
 export type ButtonKind = 'primary' | 'secondary' | 'ghost';
 
 const KIND: Record<ButtonKind, string> = {
-  primary: 'bg-seq text-bg-sunken hover:bg-seq-hover',
+  primary: 'bg-action-primary text-action-primary-fg hover:bg-action-primary-hover',
   secondary:
-    'border border-edge-strong text-secondary hover:bg-neutral-tint hover:text-primary',
-  ghost: 'text-seq hover:bg-seq-tint',
+    'border border-edge bg-bg-raised text-secondary hover:border-edge-strong hover:text-primary',
+  ghost: 'text-secondary hover:bg-neutral-tint hover:text-primary',
 };
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -39,10 +39,10 @@ export function Button({
     <button
       disabled={disabled}
       className={cn(
-        'inline-flex h-[34px] items-center justify-center gap-[9px] rounded-[7px] px-[18px]',
+        'inline-flex h-[32px] items-center justify-center gap-[8px] rounded-[6px] px-[14px]',
         'font-sans text-[11.5px] font-medium whitespace-nowrap',
-        'transition-[background-color,color] duration-100',
-        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-seq',
+        'transition-[background-color,color,border-color] duration-100',
+        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-focus',
         disabled
           ? 'bg-neutral-tint text-disabled cursor-not-allowed'
           : cn(KIND[kind], 'cursor-pointer'),

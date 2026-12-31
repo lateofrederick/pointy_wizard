@@ -17,11 +17,11 @@ export const NODE_WIDTH = 200;
 
 export const SHELL_STATE: Record<NodeState, string> = {
   default: 'border-edge-strong shadow-raised',
-  selected: 'border-seq border-2 shadow-sel',
+  selected: 'border-primary border-[1.5px] ring-2 ring-primary/15 shadow-sel',
   error: 'border-danger border-[1.5px] shadow-err',
   failed: 'border-danger/70 border-[1.5px] shadow-raised',
   skipped: 'border-edge-strong opacity-45 shadow-raised',
-  reused: 'border-flow/85 border-[1.5px] border-dashed shadow-raised',
+  reused: 'border-flow/75 border-[1.5px] border-dashed shadow-raised',
 };
 
 const NAMESPACE_STYLE: Record<Namespace, { tint: string; text: string; glyph: string }> = {
@@ -31,9 +31,9 @@ const NAMESPACE_STYLE: Record<Namespace, { tint: string; text: string; glyph: st
   github: { tint: 'bg-flow-tint', text: 'text-flow', glyph: '⌥' },
 };
 
-/** The coloured 3px bar across the top of every node. */
+/** Subtle 2px hairline accent bar across the top of a node. */
 export function AccentBar({ tone }: { tone: string }) {
-  return <div className={cn('h-[3px] w-full rounded-t-[8px]', tone)} />;
+  return <div className={cn('h-[2px] w-full rounded-t-[8px]', tone)} />;
 }
 
 export function SourceBadge({ namespace }: { namespace: Namespace }) {

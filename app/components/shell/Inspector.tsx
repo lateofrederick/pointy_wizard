@@ -71,7 +71,7 @@ export function Inspector({ store }: { store: PointyDocumentStore }) {
 
   return (
     <aside className="flex w-full shrink-0 flex-col border-l border-edge bg-bg-surface">
-      <div className="flex items-center gap-2 border-l-2 border-template px-[14px] pt-4 pb-1">
+      <div className="flex items-center gap-2 border-l-2 border-edge-strong px-[14px] pt-4 pb-1">
         <h2 className="font-mono text-[14px] font-medium text-primary">{ref.name}</h2>
         <span className="flex-1" />
         <button
@@ -84,7 +84,7 @@ export function Inspector({ store }: { store: PointyDocumentStore }) {
         </button>
       </div>
       <p className="px-[14px] pb-3 font-mono text-[9.4px] text-tertiary">
-        <span className="text-seq">EVENT</span> · {ref.namespace}
+        <span className="text-secondary">EVENT</span> · {ref.namespace}
         {ref.version ? ` · v${ref.version}` : ''}
       </p>
 
@@ -179,7 +179,7 @@ export function Inspector({ store }: { store: PointyDocumentStore }) {
                   </div>
                 ))}
               </div>
-              <p className="-mt-2 font-sans text-[9px] leading-[14px] text-tertiary">
+              <p className="mt-1.5 font-sans text-[9px] leading-[14px] text-tertiary">
                 Meta-level attributes configure the wrapper. Template-level ones above are
                 inherited by every instance the mode creates.
               </p>
@@ -472,7 +472,7 @@ function PipelineInspector({ store }: { store: PointyDocumentStore }) {
 
   return (
     <aside className="flex w-full shrink-0 flex-col border-l border-edge bg-bg-surface">
-      <div className="border-l-2 border-seq px-[14px] pt-4 pb-1">
+      <div className="border-l-2 border-edge-strong px-[14px] pt-4 pb-1">
         {/* Same name the top bar edits — one document, one name, both places. */}
         <EditableName
           name={doc.name}
@@ -482,7 +482,7 @@ function PipelineInspector({ store }: { store: PointyDocumentStore }) {
         />
       </div>
       <p className="px-[14px] pb-3 font-mono text-[9.4px] text-tertiary">
-        <span className="text-seq">PIPELINE</span> · {mode} · {doc.sources.length} sources
+        <span className="text-secondary">PIPELINE</span> · {mode} · {doc.sources.length} sources
       </p>
 
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-[14px] py-4">
@@ -501,7 +501,9 @@ function PipelineInspector({ store }: { store: PointyDocumentStore }) {
                   onClick={() => store.setMode(m)}
                   className={cn(
                     'flex-1 cursor-pointer rounded-[4px] py-1.5 font-mono text-[10.5px] font-medium',
-                    mode === m ? 'bg-seq-tint text-seq' : 'text-tertiary hover:text-secondary',
+                    mode === m
+                      ? 'border border-edge-strong bg-bg-raised text-primary'
+                      : 'border border-transparent text-tertiary hover:text-secondary',
                   )}
                 >
                   {m}
@@ -894,7 +896,7 @@ function TabButton({
       className={cn(
         'cursor-pointer border-b-2 pb-2 font-sans text-[11.5px]',
         active
-          ? 'border-seq font-medium text-primary'
+          ? 'border-primary font-medium text-primary'
           : 'border-transparent text-tertiary hover:text-secondary',
       )}
     >

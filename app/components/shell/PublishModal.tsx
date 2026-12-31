@@ -108,8 +108,8 @@ export function PublishModal({
         <div className="shrink-0 border-b border-edge px-[22px] py-4">
           <SectionHeader>PUBLISHING AS</SectionHeader>
           <div className="mt-2.5 flex gap-2.5 overflow-x-auto pb-0.5">
-            <div className="flex min-w-[200px] flex-1 flex-col gap-[3px] rounded-[7px] border border-seq bg-seq-tint px-3 py-[11px]">
-              <span aria-hidden className="font-mono text-[12px] text-seq">
+            <div className="flex min-w-[200px] flex-1 flex-col gap-[3px] rounded-[7px] border border-edge-strong bg-bg-raised px-3 py-[11px]">
+              <span aria-hidden className="font-mono text-[12px] text-primary">
                 ◇
               </span>
               <p className="font-mono text-[12px] text-primary">{doc.name}</p>
@@ -289,7 +289,7 @@ export function PublishModal({
               className={cn(
                 'grid h-[14px] w-[14px] place-items-center rounded-[3px] border font-sans text-[9px] font-medium',
                 placeOnCanvas
-                  ? 'border-seq bg-seq text-bg-sunken'
+                  ? 'border-action-primary bg-action-primary text-action-primary-fg'
                   : 'border-edge-strong text-transparent',
               )}
             >

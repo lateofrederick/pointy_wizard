@@ -34,16 +34,20 @@ export function Toggle({ checked, onChange, locked = false, label, className }: 
       onClick={() => !locked && onChange?.(!checked)}
       className={cn(
         'relative h-5 w-9 shrink-0 rounded-full transition-colors duration-150',
-        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-seq',
-        locked ? 'bg-seq/35 cursor-not-allowed' : on ? 'bg-seq cursor-pointer' : 'bg-neutral-tint cursor-pointer',
+        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-focus',
+        locked
+          ? 'bg-action-primary/35 cursor-not-allowed'
+          : on
+            ? 'bg-action-primary cursor-pointer'
+            : 'bg-neutral-tint border border-edge cursor-pointer',
         className,
       )}
     >
       <span
         className={cn(
           'absolute top-[3px] h-3.5 w-3.5 rounded-full transition-[left] duration-150',
-          on ? 'left-[18px]' : 'left-[4px]',
-          locked ? 'bg-bg-sunken/75' : on ? 'bg-bg-sunken' : 'bg-tertiary',
+          on ? 'left-[18px]' : 'left-[3px]',
+          locked ? 'bg-action-primary-fg/75' : on ? 'bg-action-primary-fg' : 'bg-tertiary',
         )}
       />
     </button>

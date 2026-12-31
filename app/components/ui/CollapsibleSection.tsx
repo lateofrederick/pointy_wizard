@@ -108,8 +108,8 @@ export function CollapsibleSection({
             type="button"
             onClick={onAction}
             className={cn(
-              '-my-1 shrink-0 cursor-pointer py-1 font-sans text-[10.5px] text-seq hover:underline',
-              'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-seq',
+              '-my-1 shrink-0 cursor-pointer py-1 font-sans text-[10.5px] font-medium text-secondary hover:text-primary hover:underline',
+              'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-focus',
             )}
           >
             {action}

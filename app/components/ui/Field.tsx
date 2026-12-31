@@ -35,8 +35,8 @@ export interface FieldProps {
 }
 
 const BORDER: Record<FieldState, string> = {
-  default: 'border-edge',
-  focused: 'border-seq border-[1.5px]',
+  default: 'border-edge focus-within:border-edge-strong',
+  focused: 'border-primary/70 border-[1.5px]',
   error: 'border-danger border-[1.5px]',
 };
 

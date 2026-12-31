@@ -57,8 +57,8 @@ export function Callout({
           type="button"
           onClick={onAction}
           className={cn(
-            'mt-1.5 cursor-pointer font-sans text-[10px] font-medium text-seq hover:underline',
-            'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-seq',
+            'mt-1.5 cursor-pointer font-sans text-[10px] font-medium text-primary underline-offset-4 hover:underline',
+            'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring-focus',
           )}
         >
           {action}

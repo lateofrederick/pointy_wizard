@@ -127,7 +127,7 @@ export function AuthoriseEventHub({
 
         <div className="shrink-0 border-b border-edge px-[22px] py-4">
           <SectionHeader>AUTHORISE AS</SectionHeader>
-          <div className="mt-2.5 rounded-[7px] border border-seq bg-seq-tint px-3 py-2.5">
+          <div className="mt-2.5 rounded-[7px] border border-edge-strong bg-bg-raised px-3 py-2.5">
             <p className="font-sans text-[12.5px] text-primary">{account ?? '…'}</p>
             <p className="mt-0.5 font-sans text-[9.5px] text-tertiary">
               Your Pointy Wizard account. There are no organisations yet, so this grant is

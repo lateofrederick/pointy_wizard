@@ -10,12 +10,12 @@ import { cn } from '../../lib/cn';
 export type ChipTone = 'neutral' | 'green' | 'amber' | 'red' | 'violet' | 'cyan';
 
 const TONE: Record<ChipTone, string> = {
-  neutral: 'bg-neutral-tint text-secondary',
-  green: 'bg-keyword-tint text-keyword',
-  amber: 'bg-warn-tint text-warn',
-  red: 'bg-danger-tint text-danger',
-  violet: 'bg-flow-tint text-flow',
-  cyan: 'bg-seq-tint text-seq',
+  neutral: 'border border-edge bg-neutral-tint text-secondary',
+  green: 'border border-keyword/25 bg-keyword-tint text-keyword',
+  amber: 'border border-warn/25 bg-warn-tint text-warn',
+  red: 'border border-danger/25 bg-danger-tint text-danger',
+  violet: 'border border-flow/25 bg-flow-tint text-flow',
+  cyan: 'border border-seq/25 bg-seq-tint text-seq',
 };
 
 export interface ChipProps extends React.HTMLAttributes<HTMLSpanElement> {

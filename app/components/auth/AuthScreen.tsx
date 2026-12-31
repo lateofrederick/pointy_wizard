@@ -62,7 +62,11 @@ export function AuthScreen({ mode }: { mode: 'signin' | 'signup' }) {
               no account yet — these two routes follow the OS instead. See
               SYSTEM_THEME_ROUTES in lib/theme.tsx. */}
           <Link href="/" className="flex items-center gap-3">
-            <span className="h-[30px] w-[30px] shrink-0 rounded-lg bg-seq" />
+            <span className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-[7px] bg-action-primary">
+              <span aria-hidden className="font-mono text-[13px] font-medium text-action-primary-fg">
+                ▸
+              </span>
+            </span>
             <span className="font-mono text-[15px] font-medium text-primary">
               Pointy Wizard
             </span>
@@ -128,7 +132,7 @@ export function AuthScreen({ mode }: { mode: 'signin' | 'signup' }) {
                   onClick={() =>
                     setNote('Password reset is not available in preview yet.')
                   }
-                  className="cursor-pointer font-sans text-[11.5px] text-seq hover:underline"
+                  className="cursor-pointer font-sans text-[11.5px] text-secondary hover:text-primary hover:underline"
                 >
                   Forgot password?
                 </button>
@@ -169,7 +173,7 @@ export function AuthScreen({ mode }: { mode: 'signin' | 'signup' }) {
               disabled={busy}
               className={cn(
                 'mt-6 h-[46px] w-full rounded-lg font-sans text-[14px] font-medium',
-                'bg-seq text-bg-sunken transition-colors hover:bg-seq-hover',
+                'bg-action-primary text-action-primary-fg transition-colors hover:bg-action-primary-hover',
                 busy ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
               )}
             >
@@ -185,7 +189,7 @@ export function AuthScreen({ mode }: { mode: 'signin' | 'signup' }) {
             {signingUp ? 'Already have an account?' : 'No account yet?'}
             <Link
               href={`${signingUp ? '/signin' : '/signup'}?next=${encodeURIComponent(next)}`}
-              className="font-medium text-seq hover:underline"
+              className="font-medium text-primary underline-offset-4 hover:underline"
             >
               {signingUp ? 'Sign in →' : 'Create one →'}
             </Link>
@@ -201,7 +205,7 @@ export function AuthScreen({ mode }: { mode: 'signin' | 'signup' }) {
 const inputClass = cn(
   'h-11 w-full rounded-lg border border-edge bg-bg-sunken px-3.5',
   'font-mono text-[13.5px] text-primary outline-none',
-  'placeholder:text-disabled focus:border-seq',
+  'placeholder:text-disabled focus:border-edge-strong',
 );
 
 const PROVIDERS = {
