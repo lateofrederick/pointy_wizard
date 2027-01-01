@@ -111,6 +111,7 @@ export function AppShell({
   const [liveRun, setLiveRun] = useState<RunRecord | null>(null);
   const [liveEvents, setLiveEvents] = useState<RunEventRecord[]>([]);
   const [runInputJSON, setRunInputJSON] = useState('{}');
+  const [runFiles, setRunFiles] = useState<File[]>([]);
   const [liveRunNotice, setLiveRunNotice] = useState<string | null>(null);
   const streamRef = useRef<EventSource | null>(null);
 
@@ -143,14 +144,25 @@ export function AppShell({
     }
 
     try {
-      const { run: created } = await api.startRun({
-        pipelineId: pipelineId ?? undefined,
-        pipelineName: store.doc.name,
-        source: store.source,
-        definitions: store.doc.definitions,
-        sources: store.doc.sources,
-        input: parsedInput,
-      });
+      let inputPayload = parsedInput;
+      if (runFiles.length > 0 && inputPayload && typeof inputPayload === 'object' && !Array.isArray(inputPayload)) {
+        const obj = { ...(inputPayload as Record<string, unknown>) };
+        const paths = runFiles.map((f) => `/workspace/inputs/${f.name}`);
+        if (obj.file === undefined) obj.file = paths[0];
+        if (obj.files === undefined) obj.files = paths;
+        inputPayload = obj;
+      }
+      const { run: created } = await api.startRun(
+        {
+          pipelineId: pipelineId ?? undefined,
+          pipelineName: store.doc.name,
+          source: store.source,
+          definitions: store.doc.definitions,
+          sources: store.doc.sources,
+          input: inputPayload,
+        },
+        runFiles,
+      );
       setLiveRun(created);
       setLiveEvents([]);
 
@@ -213,7 +225,7 @@ export function AppShell({
         dispatchRun({ type: 'run' });
       }
     }
-  }, [user, run.view, runInputJSON, pipelineId, store.doc.name, store.doc.definitions, store.doc.sources, store.source]);
+  }, [user, run.view, runInputJSON, runFiles, pipelineId, store.doc.name, store.doc.definitions, store.doc.sources, store.source]);
 
   const cancelLiveRun = useCallback(async () => {
     if (!liveRun) return;
@@ -549,6 +561,19 @@ export function AppShell({
               liveEvents={liveEvents}
               runInputJSON={runInputJSON}
               onRunInputChange={user ? setRunInputJSON : undefined}
+              runFiles={runFiles}
+              onAddRunFiles={
+                user
+                  ? (files) =>
+                      setRunFiles((cur) => {
+                        const existing = new Set(cur.map((f) => f.name));
+                        return [...cur, ...files.filter((f) => !existing.has(f.name))];
+                      })
+                  : undefined
+              }
+              onRemoveRunFile={
+                user ? (name) => setRunFiles((cur) => cur.filter((f) => f.name !== name)) : undefined
+              }
               onCancelRun={cancelLiveRun}
               onRunEvent={handleRunEvent}
               collapsed={!outputOpen}

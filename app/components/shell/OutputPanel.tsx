@@ -1,11 +1,11 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { highlight, TOKEN_CLASS } from '../../lib/pointy/highlight';
 import type { Diagnostic } from '../../lib/pointy';
 import { hasErrors } from '../../lib/pointy';
 import { cn } from '../../lib/cn';
-import type { RunEventRecord, RunRecord } from '../../lib/api';
+import { api, type RunEventRecord, type RunRecord } from '../../lib/api';
 import type { RunEvent, RunView } from '../../lib/runView';
 import { RUN_STATUS_COPY } from '../../lib/runView';
 import { Chip } from '../ui';
@@ -45,6 +45,9 @@ export function OutputPanel({
   liveEvents = [],
   runInputJSON = '{}',
   onRunInputChange,
+  runFiles = [],
+  onAddRunFiles,
+  onRemoveRunFile,
   onCancelRun,
   onRunEvent,
   collapsed,
@@ -64,6 +67,9 @@ export function OutputPanel({
   liveEvents?: RunEventRecord[];
   runInputJSON?: string;
   onRunInputChange?: (next: string) => void;
+  runFiles?: File[];
+  onAddRunFiles?: (files: File[]) => void;
+  onRemoveRunFile?: (name: string) => void;
   onCancelRun?: () => void;
   /** How this view's controls reach the run state AppShell owns. */
   onRunEvent?: (event: RunEvent) => void;
@@ -71,6 +77,7 @@ export function OutputPanel({
   collapsed: boolean;
   onToggleCollapse: () => void;
 }) {
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const lines = useMemo(() => highlight(source), [source]);
   const broken = hasErrors(diagnostics);
   const inRun = runView === 'run';
@@ -131,6 +138,26 @@ export function OutputPanel({
         <span className="flex-1" />
         {inRun ? (
           <>
+            {onAddRunFiles && (
+              <>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  multiple
+                  aria-label="Attach input files"
+                  className="hidden"
+                  onChange={(e) => {
+                    const list = Array.from(e.target.files ?? []);
+                    if (list.length > 0) onAddRunFiles(list);
+                    e.target.value = '';
+                  }}
+                />
+                <PanelAction
+                  label={runFiles.length > 0 ? `📎 ${runFiles.length} file${runFiles.length > 1 ? 's' : ''}` : '📎 File'}
+                  onClick={() => fileInputRef.current?.click()}
+                />
+              </>
+            )}
             {onRunInputChange && (
               <input
                 type="text"
@@ -166,6 +193,30 @@ export function OutputPanel({
           </>
         )}
       </div>
+
+      {!collapsed && inRun && runFiles.length > 0 && (
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-edge-subtle px-5 py-1.5">
+          <span className="font-sans text-[9.5px] text-tertiary">Input files (/workspace/inputs/):</span>
+          {runFiles.map((f) => (
+            <span
+              key={f.name}
+              className="inline-flex items-center gap-1 rounded-[4px] border border-edge bg-bg-raised px-2 py-0.5 font-mono text-[9.5px] text-secondary"
+            >
+              {f.name}
+              {onRemoveRunFile && (
+                <button
+                  type="button"
+                  onClick={() => onRemoveRunFile(f.name)}
+                  aria-label={`Remove ${f.name}`}
+                  className="cursor-pointer text-tertiary hover:text-primary"
+                >
+                  ✕
+                </button>
+              )}
+            </span>
+          ))}
+        </div>
+      )}
 
       {!collapsed && inRun && (
         liveRun ? (
@@ -356,9 +407,14 @@ function LiveRunOutput({
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           <span className="font-sans text-[9.5px] text-tertiary">Artifacts:</span>
           {run.artifacts.map((a) => (
-            <Chip key={a.name} tone="neutral">
-              {a.name} ({a.bytes} B)
-            </Chip>
+            <a
+              key={a.name}
+              href={api.runArtifactURL(run.id, a.name)}
+              download={a.name}
+              className="inline-flex items-center gap-1 rounded-[4px] border border-edge bg-bg-raised px-2 py-0.5 font-mono text-[9.5px] text-primary hover:border-edge-strong"
+            >
+              ↓ {a.name} ({a.bytes} B)
+            </a>
           ))}
         </div>
       )}

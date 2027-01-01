@@ -189,6 +189,24 @@ export function RunsPage({ user }: { user: SessionUser }) {
                       </pre>
                     </div>
 
+                    {selected.artifacts && selected.artifacts.length > 0 && (
+                      <div>
+                        <SectionHeader>{`OUTPUT ARTIFACTS (${selected.artifacts.length})`}</SectionHeader>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          {selected.artifacts.map((a) => (
+                            <a
+                              key={a.name}
+                              href={api.runArtifactURL(selected.id, a.name)}
+                              download={a.name}
+                              className="inline-flex items-center gap-1.5 rounded-[5px] border border-edge bg-bg-raised px-2.5 py-1 font-mono text-[11px] text-primary hover:border-edge-strong"
+                            >
+                              ↓ {a.name} ({a.bytes} B)
+                            </a>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
                     {selected.outputPreview !== undefined && (
                       <div>
                         <SectionHeader>OUTPUT PREVIEW</SectionHeader>

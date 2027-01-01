@@ -285,11 +285,30 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  startRun: (payload: StartRunInput) =>
-    request<{ run: RunRecord }>('/api/runs', {
+  startRun: async (payload: StartRunInput, files?: File[]) => {
+    if (files && files.length > 0) {
+      const form = new FormData();
+      form.append('payload', JSON.stringify(payload));
+      for (const f of files) {
+        form.append('files', f, f.name);
+      }
+      const res = await fetch('/api/runs', {
+        method: 'POST',
+        credentials: 'same-origin',
+        body: form,
+      });
+      const text = await res.text();
+      const body = text ? (JSON.parse(text) as { error?: string; run?: RunRecord }) : {};
+      if (!res.ok) {
+        throw new ApiError(body.error ?? res.statusText, res.status);
+      }
+      return body as { run: RunRecord };
+    }
+    return request<{ run: RunRecord }>('/api/runs', {
       method: 'POST',
       body: JSON.stringify(payload),
-    }),
+    });
+  },
 
   listRuns: (params?: { pipelineId?: string; limit?: number }) => {
     const qs = new URLSearchParams();
@@ -309,6 +328,12 @@ export const api = {
 
   runStreamURL: (runId: string, afterSeq?: number) =>
     `/api/runs/${runId}/stream${afterSeq ? `?after_seq=${afterSeq}` : ''}`,
+
+  runArtifactURL: (runId: string, name: string) =>
+    `/api/runs/${encodeURIComponent(runId)}/artifacts/${name
+      .split('/')
+      .map(encodeURIComponent)
+      .join('/')}`,
 };
 
 export type { PipelineSummary, GrantView, GrantScope };
