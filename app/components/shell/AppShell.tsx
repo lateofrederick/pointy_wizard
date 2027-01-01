@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { ReactFlowProvider } from 'reactflow';
 import { usePointyDocument } from '../../hooks/usePointyDocument';
-import { api, ApiError } from '../../lib/api';
+import { api, ApiError, type RunEventRecord, type RunRecord } from '../../lib/api';
 import { useSession } from '../../lib/session';
 import { signInHref } from '../../lib/routes';
 import { emit, emitWithLayout, reconcileLayout, tryParse } from '../../lib/pointy';
@@ -17,7 +17,7 @@ import {
   snapshotDefinitions,
   writeDefinitionCache,
 } from '../../lib/definitionCache';
-import { INITIAL_RUN_STATE, runReducer } from '../../lib/runView';
+import { INITIAL_RUN_STATE, runReducer, type RunEvent } from '../../lib/runView';
 import type { PointyDocument } from '../../types/pointy';
 import { Canvas } from '../canvas/Canvas';
 import { ResizeHandle } from '../ui';
@@ -108,6 +108,148 @@ export function AppShell({
   // The transitions, and the copy for a press that could not do what it said,
   // live in lib/runView.ts.
   const [run, dispatchRun] = useReducer(runReducer, INITIAL_RUN_STATE);
+  const [liveRun, setLiveRun] = useState<RunRecord | null>(null);
+  const [liveEvents, setLiveEvents] = useState<RunEventRecord[]>([]);
+  const [runInputJSON, setRunInputJSON] = useState('{}');
+  const [liveRunNotice, setLiveRunNotice] = useState<string | null>(null);
+  const streamRef = useRef<EventSource | null>(null);
+
+  useEffect(() => {
+    return () => {
+      streamRef.current?.close();
+    };
+  }, []);
+
+  const startLiveRun = useCallback(async () => {
+    if (!user) {
+      dispatchRun({ type: 'run' });
+      return;
+    }
+    setOutputOpen(true);
+    if (run.view !== 'run') {
+      dispatchRun({ type: 'run' });
+    }
+    setLiveRunNotice(null);
+    streamRef.current?.close();
+
+    let parsedInput: unknown = {};
+    if (runInputJSON.trim()) {
+      try {
+        parsedInput = JSON.parse(runInputJSON);
+      } catch {
+        setLiveRunNotice('Run input must be valid JSON (e.g. {"order_id": 42}).');
+        return;
+      }
+    }
+
+    try {
+      const { run: created } = await api.startRun({
+        pipelineId: pipelineId ?? undefined,
+        pipelineName: store.doc.name,
+        source: store.source,
+        definitions: store.doc.definitions,
+        input: parsedInput,
+      });
+      setLiveRun(created);
+      setLiveEvents([]);
+
+      if (typeof EventSource !== 'undefined') {
+        const es = new EventSource(api.runStreamURL(created.id));
+        streamRef.current = es;
+        const onEvent = (e: MessageEvent) => {
+          try {
+            const ev = JSON.parse(e.data) as RunEventRecord;
+            setLiveEvents((prev) =>
+              prev.some((p) => p.seq > 0 && p.seq === ev.seq) ? prev : [...prev, ev],
+            );
+            if (ev.type === 'run.started') {
+              setLiveRun((cur) => (cur ? { ...cur, status: 'running' } : cur));
+            }
+            if (ev.type === 'run.finished') {
+              es.close();
+              api
+                .getRun(created.id)
+                .then(({ run: finalRun, events }) => {
+                  setLiveRun(finalRun);
+                  if (events && events.length > 0) setLiveEvents(events);
+                })
+                .catch(() => {
+                  setLiveRun((cur) =>
+                    cur
+                      ? {
+                          ...cur,
+                          status: ev.error ? 'failed' : 'succeeded',
+                          durationMs: ev.durationMs ?? cur.durationMs,
+                          errorMessage: ev.error,
+                        }
+                      : cur,
+                  );
+                });
+            }
+          } catch {
+            /* ignore malformed SSE frame */
+          }
+        };
+        for (const kind of ['run.started', 'event.started', 'event.finished', 'event.retry', 'event.failed', 'log', 'log.truncated', 'run.finished']) {
+          es.addEventListener(kind, onEvent as EventListener);
+        }
+        es.onerror = () => {
+          es.close();
+          api
+            .getRun(created.id)
+            .then(({ run: finalRun, events }) => {
+              setLiveRun(finalRun);
+              if (events && events.length > 0) setLiveEvents(events);
+            })
+            .catch(() => {});
+        };
+      }
+    } catch (e) {
+      if (e instanceof ApiError) {
+        setLiveRunNotice(e.message);
+      } else {
+        setLiveRun(null);
+        dispatchRun({ type: 'run' });
+      }
+    }
+  }, [user, run.view, runInputJSON, pipelineId, store.doc.name, store.doc.definitions, store.source]);
+
+  const cancelLiveRun = useCallback(async () => {
+    if (!liveRun) return;
+    try {
+      await api.cancelRun(liveRun.id);
+      setLiveRunNotice('Cancellation requested.');
+    } catch (e) {
+      setLiveRunNotice(e instanceof ApiError ? e.message : 'Could not cancel run.');
+    }
+  }, [liveRun]);
+
+  const handleRunEvent = useCallback(
+    (ev: RunEvent) => {
+      if (!user) {
+        dispatchRun(ev);
+        return;
+      }
+      if (ev.type === 'run') {
+        void startLiveRun();
+        return;
+      }
+      if (ev.type === 'logs') {
+        if (liveRun) {
+          router.push(`/runs?run=${encodeURIComponent(liveRun.id)}`);
+          return;
+        }
+        dispatchRun(ev);
+        return;
+      }
+      if (ev.type === 'source') {
+        streamRef.current?.close();
+        setLiveRunNotice(null);
+        dispatchRun(ev);
+      }
+    },
+    [user, startLiveRun, liveRun, router],
+  );
 
   // The output panel's slot height: open it fills 280px (the panel is h-full,
   // so the PROBLEMS column coming and going never changes the panel's height),
@@ -363,7 +505,7 @@ export function AppShell({
         onImport={() => setImportOpen(true)}
         onPublish={() => setPublishOpen(true)}
         runView={run.view}
-        onRun={() => dispatchRun({ type: 'run' })}
+        onRun={() => handleRunEvent({ type: 'run' })}
       />
 
       <div className="flex min-h-0 flex-1">
@@ -401,8 +543,13 @@ export function AppShell({
               onDownload={quickDownload}
               onFix={store.applyFix}
               runView={run.view}
-              runNotice={run.notice}
-              onRunEvent={dispatchRun}
+              runNotice={liveRunNotice ?? run.notice}
+              liveRun={liveRun}
+              liveEvents={liveEvents}
+              runInputJSON={runInputJSON}
+              onRunInputChange={user ? setRunInputJSON : undefined}
+              onCancelRun={cancelLiveRun}
+              onRunEvent={handleRunEvent}
               collapsed={!outputOpen}
               onToggleCollapse={() => setOutputOpen((open) => !open)}
             />

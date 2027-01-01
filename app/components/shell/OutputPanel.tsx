@@ -5,6 +5,7 @@ import { highlight, TOKEN_CLASS } from '../../lib/pointy/highlight';
 import type { Diagnostic } from '../../lib/pointy';
 import { hasErrors } from '../../lib/pointy';
 import { cn } from '../../lib/cn';
+import type { RunEventRecord, RunRecord } from '../../lib/api';
 import type { RunEvent, RunView } from '../../lib/runView';
 import { RUN_STATUS_COPY } from '../../lib/runView';
 import { Chip } from '../ui';
@@ -40,6 +41,11 @@ export function OutputPanel({
   onFix,
   runView = 'source',
   runNotice = null,
+  liveRun = null,
+  liveEvents = [],
+  runInputJSON = '{}',
+  onRunInputChange,
+  onCancelRun,
   onRunEvent,
   collapsed,
   onToggleCollapse,
@@ -54,6 +60,11 @@ export function OutputPanel({
   runView?: RunView;
   /** Why the last Full logs / Re-run press did nothing — see lib/runView.ts. */
   runNotice?: string | null;
+  liveRun?: RunRecord | null;
+  liveEvents?: RunEventRecord[];
+  runInputJSON?: string;
+  onRunInputChange?: (next: string) => void;
+  onCancelRun?: () => void;
   /** How this view's controls reach the run state AppShell owns. */
   onRunEvent?: (event: RunEvent) => void;
   /** Controlled by AppShell — its wrapper's height follows this. */
@@ -63,6 +74,7 @@ export function OutputPanel({
   const lines = useMemo(() => highlight(source), [source]);
   const broken = hasErrors(diagnostics);
   const inRun = runView === 'run';
+  const isRunning = liveRun?.status === 'queued' || liveRun?.status === 'running';
 
   return (
     <section className="flex h-full min-h-0 flex-col border-t border-edge bg-bg-surface">
@@ -80,24 +92,58 @@ export function OutputPanel({
           {inRun ? 'RUN OUTPUT' : 'LIVE POINTY OUTPUT'}
         </span>
         {inRun ? (
-          <span className="font-mono text-[10px] text-tertiary">{RUN_STATUS_COPY}</span>
+          liveRun ? (
+            <span className="font-mono text-[10px] text-tertiary">
+              {liveRun.id.slice(0, 12)} · {liveRun.status}
+              {liveRun.durationMs > 0 ? ` · ${liveRun.durationMs}ms` : ''}
+            </span>
+          ) : (
+            <span className="font-mono text-[10px] text-tertiary">{RUN_STATUS_COPY}</span>
+          )
         ) : (
           <span className="font-mono text-[10px] text-tertiary">{filename}.pointy</span>
         )}
 
-        {/* Stays the COMPILE chip while the run view is open, deliberately: a
-            run that never happened has no outcome to report, and a pipeline
-            broken while this view is open must keep saying so. Compile and
-            runtime are separate states — the reason screen 12 exists. */}
-        <Chip tone={broken ? 'red' : 'green'}>
-          {broken
-            ? `✕ ${diagnostics.filter((d) => d.severity === 'error').length} errors`
-            : '✓ compiled'}
-        </Chip>
+        {inRun && liveRun ? (
+          <Chip
+            tone={
+              liveRun.status === 'succeeded'
+                ? 'green'
+                : isRunning
+                  ? 'neutral'
+                  : 'red'
+            }
+          >
+            {isRunning
+              ? '● running'
+              : liveRun.status === 'succeeded'
+                ? '✓ succeeded'
+                : `✕ ${liveRun.status}`}
+          </Chip>
+        ) : (
+          <Chip tone={broken ? 'red' : 'green'}>
+            {broken
+              ? `✕ ${diagnostics.filter((d) => d.severity === 'error').length} errors`
+              : '✓ compiled'}
+          </Chip>
+        )}
 
         <span className="flex-1" />
         {inRun ? (
           <>
+            {onRunInputChange && (
+              <input
+                type="text"
+                value={runInputJSON}
+                onChange={(e) => onRunInputChange(e.target.value)}
+                aria-label="Run input JSON"
+                placeholder='{"order_id": 42}'
+                className="h-[24px] w-[170px] rounded-[5px] border border-edge bg-bg-sunken px-2 font-mono text-[10px] text-primary outline-none placeholder:text-disabled focus:border-edge-strong"
+              />
+            )}
+            {isRunning && onCancelRun && (
+              <PanelAction label="■ Stop" onClick={onCancelRun} />
+            )}
             <PanelAction
               label="⧉ Full logs"
               onClick={() => onRunEvent?.({ type: 'logs' })}
@@ -121,7 +167,13 @@ export function OutputPanel({
         )}
       </div>
 
-      {!collapsed && inRun && <RunOutputEmptyState notice={runNotice} />}
+      {!collapsed && inRun && (
+        liveRun ? (
+          <LiveRunOutput run={liveRun} events={liveEvents} notice={runNotice} />
+        ) : (
+          <RunOutputEmptyState notice={runNotice} />
+        )
+      )}
 
       {!collapsed && !inRun && (
         <div className="flex min-h-0 flex-1">
@@ -221,6 +273,95 @@ const RUN_EMPTY_LINES = [
   'A runtime would write one line per event here as it runs — timings, retries,',
   'the descriptor each branch took, and how the run ended.',
 ];
+
+function LiveRunOutput({
+  run,
+  events,
+  notice,
+}: {
+  run: RunRecord;
+  events: RunEventRecord[];
+  notice: string | null;
+}) {
+  const rows: { num: number; tone: string; text: string }[] = [];
+  let lineNum = 1;
+  for (const ev of events) {
+    if (ev.type === 'run.started') {
+      rows.push({ num: lineNum++, tone: 'text-secondary', text: `▶ run ${run.id} started in isolated Docker sandbox` });
+    } else if (ev.type === 'event.started') {
+      rows.push({ num: lineNum++, tone: 'text-primary', text: `  ▸ ${ev.event || 'event'} started` });
+    } else if (ev.type === 'event.finished') {
+      const desc = ev.descriptor !== undefined ? ` · desc ${ev.descriptor}` : '';
+      const out = ev.output !== undefined ? ` · ${JSON.stringify(ev.output)}` : '';
+      rows.push({
+        num: lineNum++,
+        tone: ev.descriptor === 1 ? 'text-warn' : 'text-ok',
+        text: `  ✓ ${ev.event || 'event'} finished (${ev.durationMs ?? 0}ms${desc})${out}`,
+      });
+    } else if (ev.type === 'log') {
+      rows.push({
+        num: lineNum++,
+        tone: ev.stream === 'stderr' ? 'text-warn' : 'text-tertiary',
+        text: `    ${ev.line ?? ''}`,
+      });
+    } else if (ev.type === 'run.finished') {
+      const label = ev.error
+        ? `✕ run failed (${ev.durationMs ?? run.durationMs}ms): ${ev.error}`
+        : `✓ run finished (${ev.durationMs ?? run.durationMs}ms)`;
+      rows.push({ num: lineNum++, tone: ev.error ? 'text-danger' : 'text-ok', text: label });
+      if (ev.traceback) {
+        for (const tbLine of ev.traceback.split('\n')) {
+          rows.push({ num: lineNum++, tone: 'text-danger', text: `    ${tbLine}` });
+        }
+      }
+    }
+  }
+  if (rows.length === 0) {
+    rows.push({
+      num: 1,
+      tone: 'text-tertiary',
+      text:
+        run.status === 'queued' || run.status === 'running'
+          ? 'Starting sandbox container…'
+          : run.errorMessage || `Run ${run.status}.`,
+    });
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-auto px-5 pb-4">
+      <pre className="font-mono text-[10px] leading-4">
+        {rows.map((row) => (
+          <div key={row.num} className="flex">
+            <span
+              aria-hidden
+              className="mr-4 w-6 shrink-0 select-none text-right text-tertiary"
+            >
+              {row.num}
+            </span>
+            <code className={cn('whitespace-pre-wrap', row.tone)}>{row.text}</code>
+          </div>
+        ))}
+      </pre>
+
+      {run.artifacts && run.artifacts.length > 0 && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <span className="font-sans text-[9.5px] text-tertiary">Artifacts:</span>
+          {run.artifacts.map((a) => (
+            <Chip key={a.name} tone="neutral">
+              {a.name} ({a.bytes} B)
+            </Chip>
+          ))}
+        </div>
+      )}
+
+      {notice && (
+        <p role="status" className="mt-2 font-sans text-[10px] text-secondary">
+          {notice}
+        </p>
+      )}
+    </div>
+  );
+}
 
 function RunOutputEmptyState({ notice }: { notice: string | null }) {
   return (

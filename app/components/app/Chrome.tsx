@@ -114,7 +114,7 @@ export function Rail({
   active = 'pipelines',
 }: {
   user: SessionUser;
-  active?: 'pipelines' | 'eventhub';
+  active?: 'pipelines' | 'eventhub' | 'runs';
 }) {
   return (
     <nav className="hidden w-[240px] shrink-0 flex-col border-r border-edge-subtle bg-bg-sunken px-3.5 py-[18px] md:flex">
@@ -129,7 +129,7 @@ export function Rail({
 
       <RailItem glyph="◧" label="Pipelines" href="/pipelines" active={active === 'pipelines'} />
       <RailItem glyph="◇" label="EventHub" href="/eventhub" active={active === 'eventhub'} />
-      <RailItem glyph="▸" label="Runs" />
+      <RailItem glyph="▸" label="Runs" href="/runs" active={active === 'runs'} />
       <RailItem glyph="⚙" label="Settings" />
     </nav>
   );

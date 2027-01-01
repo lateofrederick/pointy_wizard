@@ -72,6 +72,65 @@ export interface EventHubPublishResult {
   upstream?: unknown;
 }
 
+export type RunStatus =
+  | 'queued'
+  | 'running'
+  | 'succeeded'
+  | 'failed'
+  | 'timed_out'
+  | 'cancelled'
+  | 'oom_killed'
+  | 'aborted';
+
+export interface RunArtifact {
+  name: string;
+  bytes: number;
+}
+
+export interface RunRecord {
+  id: string;
+  pipelineId?: string;
+  ownerId: string;
+  pipelineName: string;
+  status: RunStatus;
+  exitCode: number;
+  durationMs: number;
+  outputPreview?: unknown;
+  errorType?: string;
+  errorMessage?: string;
+  traceback?: string;
+  artifacts?: RunArtifact[];
+  truncated?: boolean;
+  startedAt?: string;
+  finishedAt?: string;
+  createdAt: string;
+}
+
+export interface RunEventRecord {
+  seq: number;
+  type: string;
+  event?: string;
+  stream?: string;
+  line?: string;
+  descriptor?: number;
+  durationMs?: number;
+  output?: unknown;
+  phase?: string;
+  errorType?: string;
+  error?: string;
+  traceback?: string;
+  ts: string;
+}
+
+export interface StartRunInput {
+  pipelineId?: string;
+  pipelineName: string;
+  source: string;
+  definitions?: Record<string, { filename: string; source: string }>;
+  input?: unknown;
+  env?: Record<string, string>;
+}
+
 export interface SessionUser {
   id: string;
   email: string;
@@ -224,6 +283,31 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+
+  startRun: (payload: StartRunInput) =>
+    request<{ run: RunRecord }>('/api/runs', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  listRuns: (params?: { pipelineId?: string; limit?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.pipelineId) qs.set('pipelineId', params.pipelineId);
+    if (params?.limit) qs.set('limit', String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<{ runs: RunRecord[] }>(`/api/runs${suffix}`);
+  },
+
+  getRun: (runId: string, afterSeq?: number) => {
+    const suffix = afterSeq ? `?after_seq=${afterSeq}` : '';
+    return request<{ run: RunRecord; events: RunEventRecord[] }>(`/api/runs/${runId}${suffix}`);
+  },
+
+  cancelRun: (runId: string) =>
+    request<{ ok: true }>(`/api/runs/${runId}/cancel`, { method: 'POST' }),
+
+  runStreamURL: (runId: string, afterSeq?: number) =>
+    `/api/runs/${runId}/stream${afterSeq ? `?after_seq=${afterSeq}` : ''}`,
 };
 
 export type { PipelineSummary, GrantView, GrantScope };
