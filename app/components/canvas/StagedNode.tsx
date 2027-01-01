@@ -24,16 +24,18 @@ export interface StagedNodeData {
  */
 function StagedNodeImpl({ data }: NodeProps<StagedNodeData>) {
   const isLocal = data.ref.namespace === 'local';
+  const hasDefinition = Boolean(data.ref.definitionId);
   const [name, setName] = useState(data.ref.name);
   /**
    * Naming is a PHASE, not the node's permanent costume.
    *
    * Enter (or a blur with a non-empty value) commits the name — from then on
    * the card shows the name as static text and the "Enter to name it" hint is
-   * gone. Registry events (hub/pypi/github) arrive already named, so they skip
-   * the naming input and show their namespace badge immediately.
+   * gone. Registry events (hub/pypi/github) and custom events created via the
+   * New Event modal (already linked to a definitionId) arrive already named,
+   * so they skip the naming input immediately.
    */
-  const [naming, setNaming] = useState(isLocal);
+  const [naming, setNaming] = useState(isLocal && !hasDefinition);
   const inputRef = useRef<HTMLInputElement>(null);
   // Enter unmounts the input; a blur racing that unmount must not commit twice
   // (two renames = two undo steps for one keystroke).

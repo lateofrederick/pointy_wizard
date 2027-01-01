@@ -79,11 +79,11 @@ export function TopBar({
       <EditableName
         name={filename}
         onRename={onRename}
-        className="font-mono text-[13px] font-medium text-primary"
+        className="shrink-0 whitespace-nowrap font-mono text-[13px] font-medium text-primary"
         inputClassName="font-mono text-[13px] font-medium"
       />
       {dirty && <span aria-label="Unsaved changes" className="text-[8px] text-warn">●</span>}
-      <span className="font-sans text-[10.5px] text-tertiary">
+      <span className="shrink-0 whitespace-nowrap font-sans text-[10.5px] text-tertiary">
         {saving
           ? 'Saving…'
           : !user

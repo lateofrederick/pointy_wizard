@@ -89,8 +89,8 @@ export function RunsPage({ user }: { user: SessionUser }) {
               </Callout>
             )}
 
-            <div className="grid gap-5 lg:grid-cols-[360px_1fr]">
-              <section className="rounded-[9px] border border-edge bg-bg-surface p-4">
+            <div className="grid min-w-0 gap-5 lg:grid-cols-[340px_minmax(0,1fr)]">
+              <section className="min-w-0 rounded-[9px] border border-edge bg-bg-surface p-4">
                 <SectionHeader>{`RECENT RUNS (${filtered.length})`}</SectionHeader>
                 {loading ? (
                   <p className="mt-3 font-sans text-[12px] text-tertiary">Loading runs…</p>
@@ -130,7 +130,7 @@ export function RunsPage({ user }: { user: SessionUser }) {
                 )}
               </section>
 
-              <section className="rounded-[9px] border border-edge bg-bg-surface p-5">
+              <section className="min-w-0 overflow-hidden rounded-[9px] border border-edge bg-bg-surface p-5">
                 {!selected ? (
                   <p className="font-sans text-[12px] text-tertiary">
                     Select a run on the left to inspect its logs and output.

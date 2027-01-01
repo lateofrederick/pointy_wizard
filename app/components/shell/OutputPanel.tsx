@@ -251,7 +251,7 @@ function PanelAction({ label, onClick }: { label: string; onClick?: () => void }
     <button
       type="button"
       onClick={onClick}
-      className="cursor-pointer rounded-[5px] border border-edge bg-bg-raised px-2.5 py-1 font-sans text-[10px] text-secondary hover:border-edge-strong hover:text-primary"
+      className="shrink-0 whitespace-nowrap cursor-pointer rounded-[5px] border border-edge bg-bg-raised px-2.5 py-1 font-sans text-[10px] text-secondary hover:border-edge-strong hover:text-primary"
     >
       {label}
     </button>
@@ -329,6 +329,15 @@ function LiveRunOutput({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-auto px-5 pb-4">
+      {notice && (
+        <p
+          role="status"
+          className="mb-2 shrink-0 rounded-[5px] border border-warn/40 bg-warn/10 px-2.5 py-1.5 font-sans text-[10.5px] text-primary"
+        >
+          {notice}
+        </p>
+      )}
+
       <pre className="font-mono text-[10px] leading-4">
         {rows.map((row) => (
           <div key={row.num} className="flex">
@@ -338,7 +347,7 @@ function LiveRunOutput({
             >
               {row.num}
             </span>
-            <code className={cn('whitespace-pre-wrap', row.tone)}>{row.text}</code>
+            <code className={cn('whitespace-pre-wrap break-words', row.tone)}>{row.text}</code>
           </div>
         ))}
       </pre>
@@ -352,12 +361,6 @@ function LiveRunOutput({
             </Chip>
           ))}
         </div>
-      )}
-
-      {notice && (
-        <p role="status" className="mt-2 font-sans text-[10px] text-secondary">
-          {notice}
-        </p>
       )}
     </div>
   );
