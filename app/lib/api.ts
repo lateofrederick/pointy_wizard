@@ -127,6 +127,7 @@ export interface StartRunInput {
   pipelineName: string;
   source: string;
   definitions?: Record<string, { filename: string; source: string }>;
+  sources?: PointyDocument['sources'];
   input?: unknown;
   env?: Record<string, string>;
 }

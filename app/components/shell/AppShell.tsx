@@ -148,6 +148,7 @@ export function AppShell({
         pipelineName: store.doc.name,
         source: store.source,
         definitions: store.doc.definitions,
+        sources: store.doc.sources,
         input: parsedInput,
       });
       setLiveRun(created);
@@ -212,7 +213,7 @@ export function AppShell({
         dispatchRun({ type: 'run' });
       }
     }
-  }, [user, run.view, runInputJSON, pipelineId, store.doc.name, store.doc.definitions, store.source]);
+  }, [user, run.view, runInputJSON, pipelineId, store.doc.name, store.doc.definitions, store.doc.sources, store.source]);
 
   const cancelLiveRun = useCallback(async () => {
     if (!liveRun) return;
