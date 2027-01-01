@@ -10,7 +10,7 @@ import { DefinitionEditor } from '../editor/DefinitionEditor';
 import { ConnectionInspector } from './ConnectionInspector';
 import { ExpressionEditor } from './ExpressionEditor';
 import { AuthoriseEventHub } from './AuthoriseEventHub';
-import { api, type GrantView } from '../../lib/api';
+import { api, type EventHubConnection, type GrantView } from '../../lib/api';
 import { useSession } from '../../lib/session';
 import { signInHref } from '../../lib/routes';
 import Link from 'next/link';
@@ -674,6 +674,7 @@ function GrantRow({ packageName }: { packageName: string }) {
   const user = useSession();
   const pathname = usePathname();
   const [grant, setGrant] = useState<GrantView | null>(null);
+  const [ehConn, setEhConn] = useState<EventHubConnection | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [open, setOpen] = useState(false);
 
@@ -684,14 +685,15 @@ function GrantRow({ packageName }: { packageName: string }) {
       return;
     }
     let live = true;
-    api
-      .listGrants()
-      .then(({ grants }) => {
-        if (!live) return;
-        setGrant(grants.find((g) => g.package === packageName) ?? null);
-        setLoaded(true);
-      })
-      .catch(() => live && setLoaded(true));
+    Promise.all([
+      api.listGrants().catch(() => ({ grants: [] as GrantView[] })),
+      api.eventHubConnection().catch(() => ({ connection: null as EventHubConnection | null })),
+    ]).then(([grantRes, connRes]) => {
+      if (!live) return;
+      setGrant((grantRes.grants ?? []).find((g) => g.package === packageName) ?? null);
+      setEhConn(connRes.connection ?? null);
+      setLoaded(true);
+    });
     return () => {
       live = false;
     };
@@ -744,6 +746,19 @@ function GrantRow({ packageName }: { packageName: string }) {
             >
               revoke
             </button>
+          </>
+        ) : ehConn?.connected ? (
+          <>
+            <span className="font-sans text-[9px] text-keyword">
+              ✓ connected{ehConn.username ? ` as @${ehConn.username}` : ''}
+            </span>
+            <span className="flex-1" />
+            <Link
+              href="/eventhub"
+              className="font-sans text-[9px] text-seq hover:underline"
+            >
+              manage →
+            </Link>
           </>
         ) : (
           <>

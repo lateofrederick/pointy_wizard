@@ -9,6 +9,8 @@ export type NodeState =
   | 'default'
   | 'selected'
   | 'error'
+  | 'running'
+  | 'ok'
   | 'failed'
   | 'skipped'
   | 'reused';
@@ -19,6 +21,8 @@ export const SHELL_STATE: Record<NodeState, string> = {
   default: 'border-edge-strong shadow-raised',
   selected: 'border-primary border-[1.5px] ring-2 ring-primary/15 shadow-sel',
   error: 'border-danger border-[1.5px] shadow-err',
+  running: 'border-seq border-[1.5px] ring-2 ring-seq/20 shadow-raised',
+  ok: 'border-keyword/75 border-[1.5px] shadow-raised',
   failed: 'border-danger/70 border-[1.5px] shadow-raised',
   skipped: 'border-edge-strong opacity-45 shadow-raised',
   reused: 'border-flow/75 border-[1.5px] border-dashed shadow-raised',

@@ -167,7 +167,7 @@ export function RunsPage({ user }: { user: SessionUser }) {
 
                     <div>
                       <SectionHeader>{`EVENT LOG (${events.length})`}</SectionHeader>
-                      <pre className="mt-2 max-h-[360px] overflow-auto rounded-[7px] border border-edge bg-bg-canvas p-3 font-mono text-[10.5px] leading-5 text-secondary">
+                      <pre className="mt-2 max-h-[360px] overflow-auto whitespace-pre-wrap break-words rounded-[7px] border border-edge bg-bg-canvas p-3 font-mono text-[10.5px] leading-5 text-secondary">
                         {events.length === 0
                           ? 'No events recorded.'
                           : events
@@ -219,7 +219,7 @@ export function RunsPage({ user }: { user: SessionUser }) {
                     {selected.traceback && (
                       <div>
                         <SectionHeader>TRACEBACK</SectionHeader>
-                        <pre className="mt-2 max-h-[200px] overflow-auto rounded-[7px] border border-edge bg-bg-canvas p-3 font-mono text-[10px] text-danger">
+                        <pre className="mt-2 max-h-[200px] overflow-auto whitespace-pre-wrap break-words rounded-[7px] border border-edge bg-bg-canvas p-3 font-mono text-[10px] text-danger">
                           {selected.traceback}
                         </pre>
                       </div>

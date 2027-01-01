@@ -77,13 +77,21 @@ const GROUP_TOP_PAD = 30;
 const NODE_W = 200;
 const NODE_H = 82;
 
+export interface NodeRunState {
+  status: 'running' | 'ok' | 'failed';
+  durationMs?: number;
+}
+
 export function Canvas({
   store,
   viewportKey,
+  nodeRunStates,
 }: {
   store: PointyDocumentStore;
   /** localStorage key for persisting pan & zoom across page reloads. */
   viewportKey?: string;
+  /** Per-event execution state keyed by event name while in Run view. */
+  nodeRunStates?: Record<string, NodeRunState>;
 }) {
   const {
     doc,
@@ -523,7 +531,31 @@ export function Canvas({
       }
 
       const rows = branchRows.get(n.id);
-      const state: NodeState = errorIds.has(n.id) ? 'error' : n.reused ? 'reused' : 'default';
+      const runState = nodeRunStates?.[n.ref.name];
+      const state: NodeState = errorIds.has(n.id)
+        ? 'error'
+        : runState
+          ? runState.status
+          : n.reused
+            ? 'reused'
+            : 'default';
+
+      const status = runState
+        ? runState.status === 'running'
+          ? { tone: 'text-seq', text: '● running' }
+          : runState.status === 'ok'
+            ? {
+                tone: 'text-keyword',
+                text: runState.durationMs !== undefined ? `✓ ${runState.durationMs}ms` : '✓ ok',
+              }
+            : {
+                tone: 'text-danger',
+                text:
+                  runState.durationMs !== undefined
+                    ? `✕ failed ${runState.durationMs}ms`
+                    : '✕ failed',
+              }
+        : undefined;
 
       if (rows) {
         return {
@@ -535,6 +567,7 @@ export function Canvas({
           data: {
             ref: n.ref,
             state,
+            status,
             rows,
             incomingSides: branchIncomingSides.get(n.id),
             onAddBranch: () => addBranch(n.id),
@@ -552,6 +585,7 @@ export function Canvas({
         data: {
           ref: n.ref,
           state,
+          status,
           accent: n.ref.meta ? 'bg-keyword/75' : n.ref.namespace === 'hub' ? 'bg-seq/75' : 'bg-edge-strong',
           onMenu: (x, y) => openMenuFor(n.id, x, y),
         } satisfies EventNodeData,
@@ -576,6 +610,7 @@ export function Canvas({
     flow.nodes,
     branchRows,
     errorIds,
+    nodeRunStates,
     selectedEventId,
     groupNodes,
     parallelNodes,

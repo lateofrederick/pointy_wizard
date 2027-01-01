@@ -85,7 +85,7 @@ export function OutputPanel({
 
   return (
     <section className="flex h-full min-h-0 flex-col border-t border-edge bg-bg-surface">
-      <div className="flex h-[42px] shrink-0 items-center gap-3 px-5">
+      <div className="flex min-h-[42px] shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 px-4 py-1.5">
         <button
           type="button"
           onClick={onToggleCollapse}
@@ -165,7 +165,7 @@ export function OutputPanel({
                 onChange={(e) => onRunInputChange(e.target.value)}
                 aria-label="Run input JSON"
                 placeholder='{"order_id": 42}'
-                className="h-[24px] w-[170px] rounded-[5px] border border-edge bg-bg-sunken px-2 font-mono text-[10px] text-primary outline-none placeholder:text-disabled focus:border-edge-strong"
+                className="h-[24px] w-[120px] min-w-[80px] rounded-[5px] border border-edge bg-bg-sunken px-2 font-mono text-[10px] text-primary outline-none placeholder:text-disabled focus:border-edge-strong"
               />
             )}
             {isRunning && onCancelRun && (

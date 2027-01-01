@@ -19,7 +19,7 @@ import {
 } from '../../lib/definitionCache';
 import { INITIAL_RUN_STATE, runReducer, type RunEvent } from '../../lib/runView';
 import type { PointyDocument } from '../../types/pointy';
-import { Canvas } from '../canvas/Canvas';
+import { Canvas, type NodeRunState } from '../canvas/Canvas';
 import { ResizeHandle } from '../ui';
 import { Inspector } from './Inspector';
 import { OutputPanel } from './OutputPanel';
@@ -263,6 +263,29 @@ export function AppShell({
     },
     [user, startLiveRun, liveRun, router],
   );
+
+  const nodeRunStates = useMemo<Record<string, NodeRunState>>(() => {
+    if (run.view !== 'run' || liveEvents.length === 0) return {};
+    const states: Record<string, NodeRunState> = {};
+    for (const ev of liveEvents) {
+      if (!ev.event) continue;
+      if (ev.type === 'event.started' || ev.type === 'event.retry') {
+        states[ev.event] = { status: 'running' };
+      } else if (ev.type === 'event.failed') {
+        states[ev.event] = { status: 'failed', durationMs: ev.durationMs };
+      } else if (ev.type === 'event.finished') {
+        const outputHasError =
+          typeof ev.output === 'object' &&
+          ev.output !== null &&
+          'error' in (ev.output as Record<string, unknown>);
+        states[ev.event] = {
+          status: ev.error || outputHasError ? 'failed' : 'ok',
+          durationMs: ev.durationMs,
+        };
+      }
+    }
+    return states;
+  }, [run.view, liveEvents]);
 
   // The output panel's slot height: open it fills 280px (the panel is h-full,
   // so the PROBLEMS column coming and going never changes the panel's height),
@@ -537,6 +560,7 @@ export function AppShell({
             <ReactFlowProvider>
               <Canvas
                 store={store}
+                nodeRunStates={nodeRunStates}
                 viewportKey={
                   pipelineId
                     ? `pw-viewport:pipeline:${pipelineId}`

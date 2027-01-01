@@ -13,6 +13,7 @@ import {
   NodeTitle,
   SHELL_STATE,
   SourceBadge,
+  StatusNote,
   VersionLabel,
   type NodeState,
 } from './nodeShared';
@@ -28,6 +29,8 @@ export interface BranchNodeData {
   state: NodeState;
   rows: BranchRow[];
   accent?: string;
+  /** Run status note (`● running`, `✓ 14ms`, `✕ failed`). */
+  status?: { tone: string; text: string };
   /** Which target port side has an incoming wire (controls filled vs hollow dot). */
   incomingSides?: { left: boolean; top: boolean };
   /** Adds a path on the next free descriptor. */
@@ -71,6 +74,7 @@ function BranchNodeImpl({ data, selected }: NodeProps<BranchNodeData>) {
           {ref.namespace !== 'local' && <SourceBadge namespace={ref.namespace} />}
           <ExecutorBadge />
           <span className="flex-1" />
+          {data.status && <StatusNote tone={data.status.tone}>{data.status.text}</StatusNote>}
           <button
             type="button"
             aria-label={`${ref.name} actions`}
