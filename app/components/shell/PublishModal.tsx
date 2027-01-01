@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   api,
   ApiError,
+  type EventHubAuthStart,
   type EventHubConnection,
   type EventHubOrganization,
   type EventHubPublishResult,
@@ -46,6 +47,17 @@ type KindId = (typeof KINDS)[number]['id'];
 /** Sunset options for the Deprecates stepper; 0 is "not set". */
 const SUNSET_DAYS = [0, 30, 90, 180];
 
+// Coalesce concurrent GET /api/eventhub/connection calls (e.g. React StrictMode double-effect).
+let pendingConnectionCheck: Promise<{ connection: EventHubConnection }> | null = null;
+function fetchEventHubConnectionOnce(): Promise<{ connection: EventHubConnection }> {
+  if (!pendingConnectionCheck) {
+    pendingConnectionCheck = api.eventHubConnection().finally(() => {
+      pendingConnectionCheck = null;
+    });
+  }
+  return pendingConnectionCheck;
+}
+
 export function PublishModal({
   doc,
   source,
@@ -64,7 +76,10 @@ export function PublishModal({
   const [placeOnCanvas, setPlaceOnCanvas] = useState(true);
   const [attempted, setAttempted] = useState(false);
 
+  const [ehStatus, setEhStatus] = useState<'offline' | 'disconnected' | 'connected'>('offline');
   const [ehConnection, setEhConnection] = useState<EventHubConnection | null>(null);
+  const [deviceAuth, setDeviceAuth] = useState<EventHubAuthStart | null>(null);
+  const [connectingEh, setConnectingEh] = useState(false);
   const [orgs, setOrgs] = useState<EventHubOrganization[]>([]);
   const [selectedScope, setSelectedScope] = useState('');
   const [scopeMenuOpen, setScopeMenuOpen] = useState(false);
@@ -76,35 +91,95 @@ export function PublishModal({
   useEffect(() => {
     if (!user) return;
     let active = true;
-    api
-      .eventHubConnection()
+    fetchEventHubConnectionOnce()
       .then(({ connection }) => {
         if (!active) return;
         setEhConnection(connection);
+        setEhStatus(connection.connected ? 'connected' : 'disconnected');
         if (connection.connected) {
-          return api.eventHubOrganizations().then(({ organizations }) => {
-            if (!active) return;
-            setOrgs(organizations ?? []);
-          });
+          api
+            .eventHubOrganizations()
+            .then(({ organizations }) => {
+              if (!active) return;
+              setOrgs(organizations ?? []);
+            })
+            .catch(() => {
+              if (!active) return;
+              setOrgs([]);
+            });
         }
       })
       .catch(() => {
-        /* Go backend offline — stay in honest preview-only mode */
+        if (!active) return;
+        setEhStatus('offline');
       });
     return () => {
       active = false;
     };
   }, [user]);
 
+  useEffect(() => {
+    if (!deviceAuth) return;
+    let active = true;
+    const ms = Math.max(2000, (deviceAuth.interval || 3) * 1000);
+    const id = window.setInterval(async () => {
+      try {
+        const res = await api.eventHubAuthPoll(deviceAuth.sessionId);
+        if (!active) return;
+        if (res.status === 'approved' && res.connection) {
+          setEhConnection(res.connection);
+          setEhStatus('connected');
+          setDeviceAuth(null);
+          setAttempted(false);
+          setPublishError(null);
+          api
+            .eventHubOrganizations()
+            .then(({ organizations }) => {
+              if (active) setOrgs(organizations ?? []);
+            })
+            .catch(() => {});
+        } else if (res.status === 'denied' || res.status === 'expired') {
+          setDeviceAuth(null);
+          setPublishError(
+            res.status === 'denied'
+              ? 'EventHub authorization was denied.'
+              : 'EventHub authorization code expired — try again.',
+          );
+        }
+      } catch (e) {
+        if (!active) return;
+        setDeviceAuth(null);
+        setPublishError(e instanceof ApiError ? e.message : 'Could not poll EventHub authorization.');
+      }
+    }, ms);
+    return () => {
+      active = false;
+      window.clearInterval(id);
+    };
+  }, [deviceAuth]);
+
+  const startEventHubLink = useCallback(async () => {
+    setConnectingEh(true);
+    setPublishError(null);
+    try {
+      const started = await api.eventHubAuthStart(['read', 'publish']);
+      setDeviceAuth(started);
+    } catch (e) {
+      setPublishError(e instanceof ApiError ? e.message : 'Could not start EventHub authorization.');
+    } finally {
+      setConnectingEh(false);
+    }
+  }, []);
+
   const lines = useMemo(() => highlight(source), [source]);
   const orgLabel = selectedScope
     ? `@${selectedScope}`
-    : ehConnection?.connected
+    : ehStatus === 'connected' && ehConnection
       ? ehConnection.username || ehConnection.email || 'personal'
       : user
         ? user.name?.trim() || user.email
         : 'no account';
-  const liveConnected = Boolean(user && ehConnection?.connected);
+  const liveConnected = Boolean(user && ehStatus === 'connected');
   const coordinatePreview = selectedScope
     ? `hub::@${selectedScope}/${doc.name}@${version || '0.0.0'}`
     : `hub::${doc.name}@${version || '0.0.0'}`;
@@ -209,10 +284,22 @@ export function PublishModal({
               <p className="font-sans text-[9.5px] text-tertiary">
                 {liveConnected
                   ? `Connected to EventHub as ${ehConnection?.username || ehConnection?.email}`
-                  : user
-                    ? `Connected as ${user.email} · no organisation exists yet`
-                    : 'Not signed in · publishing would ask you to sign in'}
+                  : ehStatus === 'disconnected'
+                    ? 'EventHub not linked · connect your EventHub account to publish'
+                    : user
+                      ? `Connected as ${user.email} · no organisation exists yet`
+                      : 'Not signed in · publishing would ask you to sign in'}
               </p>
+              {ehStatus === 'disconnected' && !deviceAuth && (
+                <button
+                  type="button"
+                  onClick={startEventHubLink}
+                  disabled={connectingEh}
+                  className="mt-1 w-fit cursor-pointer rounded-[4px] bg-action-primary px-2 py-1 font-sans text-[10px] font-medium text-action-primary-fg hover:opacity-90 disabled:opacity-50"
+                >
+                  {connectingEh ? 'Starting…' : 'Connect EventHub'}
+                </button>
+              )}
             </div>
 
             {KINDS.map((k) => (
@@ -430,7 +517,44 @@ export function PublishModal({
           </div>
         )}
 
-        {attempted && !liveConnected && (
+        {deviceAuth && !liveConnected && (
+          <div className="shrink-0 border-t border-edge px-[22px] py-3">
+            <Callout tone="info" title="Approve Pointy Wizard in EventHub">
+              <div className="mt-1 flex flex-wrap items-center gap-3">
+                <code className="rounded-[4px] border border-edge bg-bg-canvas px-2.5 py-1 font-mono text-[13px] font-semibold tracking-[1.5px] text-primary">
+                  {deviceAuth.userCode}
+                </code>
+                <a
+                  href={deviceAuth.verificationUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center rounded-[5px] bg-action-primary px-2.5 py-1 font-sans text-[11px] font-medium text-action-primary-fg hover:opacity-90"
+                >
+                  Open EventHub to approve ↗
+                </a>
+                <span className="font-sans text-[10.5px] text-tertiary">Waiting for approval…</span>
+              </div>
+            </Callout>
+          </div>
+        )}
+
+        {attempted && !liveConnected && ehStatus === 'disconnected' && !deviceAuth && (
+          <div className="shrink-0 border-t border-edge px-[22px] py-3">
+            <Callout tone="warning" title="Connect your EventHub account first">
+              Link your EventHub account to validate and publish packages directly from Pointy Wizard.{' '}
+              <button
+                type="button"
+                onClick={startEventHubLink}
+                disabled={connectingEh}
+                className="cursor-pointer font-medium text-primary underline underline-offset-2"
+              >
+                {connectingEh ? 'Starting…' : 'Connect EventHub now'}
+              </button>
+            </Callout>
+          </div>
+        )}
+
+        {attempted && !liveConnected && ehStatus === 'offline' && (
           <div className="shrink-0 border-t border-edge px-[22px] py-3">
             <Callout tone="warning" title="Publishing is not wired up yet">
               There is no EventHub registry service behind this dialog, so nothing was published
@@ -447,7 +571,9 @@ export function PublishModal({
             </span>
             {liveConnected
               ? `Connected to EventHub · ${Object.keys(doc.definitions).length + 2} archive files`
-              : 'Preview only · there is no registry to check against'}
+              : ehStatus === 'disconnected'
+                ? 'EventHub not linked · click Connect EventHub to publish'
+                : 'Preview only · there is no registry to check against'}
           </p>
           <span className="flex-1" />
 

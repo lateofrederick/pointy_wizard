@@ -23,17 +23,17 @@ export interface StagedNodeData {
  * committed to the chain until a wire reaches it.
  */
 function StagedNodeImpl({ data }: NodeProps<StagedNodeData>) {
+  const isLocal = data.ref.namespace === 'local';
   const [name, setName] = useState(data.ref.name);
   /**
    * Naming is a PHASE, not the node's permanent costume.
    *
    * Enter (or a blur with a non-empty value) commits the name — from then on
    * the card shows the name as static text and the "Enter to name it" hint is
-   * gone. Before this, the hint stayed on screen for as long as the event was
-   * staged, which after the first rename was indistinguishable from a stuck
-   * label. Clicking the name re-enters the phase.
+   * gone. Registry events (hub/pypi/github) arrive already named, so they skip
+   * the naming input and show their namespace badge immediately.
    */
-  const [naming, setNaming] = useState(true);
+  const [naming, setNaming] = useState(isLocal);
   const inputRef = useRef<HTMLInputElement>(null);
   // Enter unmounts the input; a blur racing that unmount must not commit twice
   // (two renames = two undo steps for one keystroke).
@@ -71,12 +71,20 @@ function StagedNodeImpl({ data }: NodeProps<StagedNodeData>) {
     >
       <div className="flex flex-col gap-[7px] px-3 pt-[9px] pb-[11px]">
         <div className="flex items-center gap-1.5">
-          <span className="inline-flex items-center gap-[3px] rounded-[3px] bg-accent-tint px-[5px] py-[2px] font-mono text-[8.6px] leading-none font-medium text-accent">
-            <span aria-hidden>✎</span>
-            local
-          </span>
+          {isLocal ? (
+            <span className="inline-flex items-center gap-[3px] rounded-[3px] bg-accent-tint px-[5px] py-[2px] font-mono text-[8.6px] leading-none font-medium text-accent">
+              <span aria-hidden>✎</span>
+              local
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-[3px] rounded-[3px] bg-neutral-tint px-[5px] py-[2px] font-mono text-[8.6px] leading-none font-medium text-secondary">
+              <span aria-hidden>{data.ref.namespace === 'hub' ? '◇' : '⬡'}</span>
+              {data.ref.namespace}
+              {data.ref.version ? ` · v${data.ref.version}` : ''}
+            </span>
+          )}
           <span className="inline-flex items-center rounded-[3px] bg-neutral-tint px-[5px] py-[2px] font-mono text-[8.6px] leading-none font-medium text-tertiary">
-            draft
+            {isLocal ? 'draft' : 'staged'}
           </span>
           <span className="flex-1" />
           <button

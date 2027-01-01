@@ -936,6 +936,11 @@ export function Canvas({
         pointerPosRef.current = { x: e.clientX, y: e.clientY };
         isPointerOverRef.current = true;
       }}
+      onDragOver={(e) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+      }}
+      onDrop={onDrop}
     >
       <ReactFlow
         nodes={rfNodes}
@@ -948,11 +953,6 @@ export function Canvas({
         onConnectStart={onConnectStart}
         onConnectEnd={onConnectEnd}
         connectionLineComponent={connectionLineComponent}
-        onDrop={onDrop}
-        onDragOver={(e) => {
-          e.preventDefault();
-          e.dataTransfer.dropEffect = 'copy';
-        }}
         onEdgeClick={(_, edge) =>
           selectWire({
             id: edge.id,

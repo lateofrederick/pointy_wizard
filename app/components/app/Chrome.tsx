@@ -109,7 +109,13 @@ function initial(user: SessionUser) {
  * shape of the product is part of the screen — but they do not pretend to be
  * links.
  */
-export function Rail({ user }: { user: SessionUser }) {
+export function Rail({
+  user,
+  active = 'pipelines',
+}: {
+  user: SessionUser;
+  active?: 'pipelines' | 'eventhub';
+}) {
   return (
     <nav className="hidden w-[240px] shrink-0 flex-col border-r border-edge-subtle bg-bg-sunken px-3.5 py-[18px] md:flex">
       <div className="rounded-[7px] border border-edge-subtle bg-bg-raised px-3 py-2.5">
@@ -121,8 +127,8 @@ export function Rail({ user }: { user: SessionUser }) {
 
       <div className="h-5" />
 
-      <RailItem glyph="◧" label="Pipelines" href="/pipelines" active />
-      <RailItem glyph="◇" label="EventHub" />
+      <RailItem glyph="◧" label="Pipelines" href="/pipelines" active={active === 'pipelines'} />
+      <RailItem glyph="◇" label="EventHub" href="/eventhub" active={active === 'eventhub'} />
       <RailItem glyph="▸" label="Runs" />
       <RailItem glyph="⚙" label="Settings" />
     </nav>

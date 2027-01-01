@@ -114,10 +114,21 @@ export function stageEvent(
   position: { x: number; y: number },
 ): PointyDocument {
   const layout = { ...doc.layout, [ref.id]: position };
+  let sources = doc.sources;
+  if (ref.namespace !== 'local' && !sources.some((s) => s.namespace === ref.namespace)) {
+    sources = [
+      ...sources,
+      {
+        namespace: ref.namespace,
+        package: ref.name,
+        version: ref.version || 'latest',
+      },
+    ];
+  }
 
-  if (!doc.chain) return { ...doc, chain: { kind: 'event', ref }, layout };
+  if (!doc.chain) return { ...doc, sources, chain: { kind: 'event', ref }, layout };
 
-  return { ...doc, staged: [...doc.staged, ref], layout };
+  return { ...doc, sources, staged: [...doc.staged, ref], layout };
 }
 
 export function updateStaged(
